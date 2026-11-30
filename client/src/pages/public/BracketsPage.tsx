@@ -9,21 +9,29 @@ import { PageTitle } from "./PublicRoutes";
 const SLOT = 132; // px height of one first-round slot
 
 function BracketTie({ t }: { t: TieSummary }) {
-  const { lk, base } = useT();
+  const { lk, base, b } = useT();
   const live = t.matches.some((m) => m.status === "LIVE");
+  // OPEN mode: one match per fixture, so show its points (live) or game scores instead of a tie score
+  const open = b.tournament.mode === "OPEN";
+  const m0 = t.matches[0];
+  const openScore = (side: "A" | "B") => {
+    if (!m0 || m0.status === "SCHEDULED" || m0.status === "LINEUP") return "";
+    if (m0.live && (m0.status === "LIVE" || m0.status === "PAUSED")) return side === "A" ? m0.live.score.a : m0.live.score.b;
+    return m0.games.filter((g) => g.winner).map((g) => (side === "A" ? g.a : g.b)).join(" ");
+  };
   const row = (side: "A" | "B") => {
     const team = lk.teams.get((side === "A" ? t.teamAId : t.teamBId) ?? "");
     const win = t.winner === side;
     return (
       <div className={cn("flex h-10 items-center gap-2 px-2.5", t.winner && !win && "opacity-45", win && "bg-lime/[0.07]")}>
-        <TeamChip team={team} size="sm" />
-        <span className={cn("min-w-0 flex-1 truncate text-sm", win ? "font-bold" : "font-medium", !team && "italic text-muted-foreground")}>{team?.name ?? "TBD"}</span>
-        <span className={cn("w-6 text-right font-display text-xl font-bold tnum", win && "text-lime-accent")}>{t.status === "SCHEDULED" ? "" : side === "A" ? t.scoreA : t.scoreB}</span>
+        {open ? <span className="h-6 w-1 shrink-0 rounded-full" style={{ background: team?.color ?? "#52525b" }} aria-hidden /> : <TeamChip team={team} size="sm" />}
+        <span className={cn("min-w-0 flex-1 truncate text-sm", win ? "font-bold" : "font-medium", !team && "italic text-muted-foreground")} title={team?.name}>{team ? (open && team.memberIds.length > 1 ? team.memberIds.map((id) => { const n = lk.players.get(id)?.name ?? "?"; const parts = n.split(" "); return parts.length > 1 ? `${parts[0][0]}. ${parts[parts.length - 1]}` : n; }).join(" / ") : team.name) : "TBD"}</span>
+        <span className={cn("min-w-6 whitespace-nowrap text-right font-display text-xl font-bold tnum", win && "text-lime-accent")}>{open ? openScore(side) : t.status === "SCHEDULED" ? "" : side === "A" ? t.scoreA : t.scoreB}</span>
       </div>
     );
   };
   return (
-    <Link to={`${base}/tie/${t.id}`} aria-label={`${t.roundLabel}: ${lk.teams.get(t.teamAId ?? "")?.name ?? "TBD"} vs ${lk.teams.get(t.teamBId ?? "")?.name ?? "TBD"}`}
+    <Link to={open && m0 ? `${base}/match/${m0.id}` : `${base}/tie/${t.id}`} aria-label={`${t.roundLabel}: ${lk.teams.get(t.teamAId ?? "")?.name ?? "TBD"} vs ${lk.teams.get(t.teamBId ?? "")?.name ?? "TBD"}`}
       className={cn("surface hover-lift block w-60 overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", live && "surface-live")}>
       <div className="flex h-6 items-center gap-1.5 border-b border-border/60 px-2.5 text-[10px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
         {live && <LiveDot className="h-2 w-2" />}{live ? <span className="text-live">Live</span> : t.status === "FINISHED" ? "Final" : t.status === "SCHEDULED" ? "Upcoming" : "In progress"}

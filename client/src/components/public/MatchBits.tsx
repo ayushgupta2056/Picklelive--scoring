@@ -122,21 +122,22 @@ function tieStatusLabel(tie: TieSummary, live: boolean, tz: string) {
 }
 
 /** One category match as a full-width row (used on featured tie cards and the tie page). */
-export function MatchRow({ m, detailed }: { m: MatchSummary; tie: TieSummary; detailed?: boolean }) {
+export function MatchRow({ m, tie, detailed }: { m: MatchSummary; tie: TieSummary; detailed?: boolean }) {
   const { lk, base, b } = useT();
+  const open = b.tournament.mode === "OPEN";
   const cat = lk.categories.get(m.categoryId);
   const live = isLive(m);
   const done = isDone(m);
   const names = (s: "A" | "B") => {
     const ids = s === "A" ? m.lineupA : m.lineupB;
-    if (!ids?.length) return <span className="text-muted-foreground">Lineup TBD</span>;
+    if (!ids?.length) return <span className="text-muted-foreground">{open ? "TBD" : "Lineup TBD"}</span>;
     return ids.map((id) => {
       const serving = live && m.live?.serverId === id && m.live.servingTeam === s;
       const n = lk.players.get(id)?.name ?? "?";
       return (
         <span key={id} className={cn("block truncate", serving && "font-semibold text-lime-accent")}>
           {serving && <span className="mr-1 inline-block h-1.5 w-1.5 -translate-y-px rounded-full bg-lime" aria-label="serving" />}
-          {detailed ? n : n.split(" ")[0]}
+          {detailed || open ? n : n.split(" ")[0]}
         </span>
       );
     });
@@ -160,7 +161,7 @@ export function MatchRow({ m, detailed }: { m: MatchSummary; tie: TieSummary; de
   ) : m.status === "NOT_REQUIRED" ? (
     <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Not required</span>
   ) : (
-    <span className="font-display text-lg font-bold text-muted-foreground tnum">{m.isDecider ? "Decider" : fmtTime(m.scheduledAt, b.tournament.timezone)}</span>
+    <span className="font-display text-lg font-bold text-muted-foreground tnum">{m.isDecider ? "Decider" : open && !m.scheduledAt ? "vs" : fmtTime(m.scheduledAt, b.tournament.timezone)}</span>
   );
   return (
     <Link
@@ -172,9 +173,9 @@ export function MatchRow({ m, detailed }: { m: MatchSummary; tie: TieSummary; de
       )}
     >
       <div className="col-span-3 flex items-center gap-2 text-xs">
-        <span className="font-display text-sm font-bold text-muted-foreground tnum">{m.slotOrder}</span>
+        {!open && <span className="font-display text-sm font-bold text-muted-foreground tnum">{m.slotOrder}</span>}
         <CategoryBadge category={cat} />
-        <span className="truncate font-medium text-muted-foreground">{cat?.name}</span>
+        <span className="truncate font-medium text-muted-foreground">{open ? tie.roundLabel ?? cat?.name : cat?.name}</span>
         {m.weight > 1 && <span className="rounded bg-muted px-1 font-bold">×{m.weight}</span>}
         <span className="ml-auto flex items-center gap-2">
           {m.court && <span className="hidden text-muted-foreground sm:inline">{m.court}</span>}
@@ -191,6 +192,7 @@ export function MatchRow({ m, detailed }: { m: MatchSummary; tie: TieSummary; de
 
 export function TieCard({ tie, big }: { tie: TieSummary; big?: boolean }) {
   const { base, b, lk } = useT();
+  if (b.tournament.mode === "OPEN" && tie.matches[0]) return <MatchRow m={tie.matches[0]} tie={tie} detailed />;
   const live = tie.matches.some(isLive);
   const a = lk.teams.get(tie.teamAId ?? "");
   const bt = lk.teams.get(tie.teamBId ?? "");
@@ -220,7 +222,8 @@ export function TieCard({ tie, big }: { tie: TieSummary; big?: boolean }) {
 
 /** Live match card styled like a broadcast score bug. */
 export function LiveMatchCard({ m }: { m: MatchSummary }) {
-  const { lk, base } = useT();
+  const { lk, base, b } = useT();
+  const open = b.tournament.mode === "OPEN";
   const tie = lk.ties.get(m.tieId)!;
   const cat = lk.categories.get(m.categoryId);
   const row = (side: "A" | "B") => {
@@ -232,10 +235,10 @@ export function LiveMatchCard({ m }: { m: MatchSummary }) {
       <div className="flex items-stretch gap-0 overflow-hidden rounded-lg bg-background/60">
         <span className="w-1.5 shrink-0" style={{ background: team?.color ?? "#52525b" }} aria-hidden />
         <div className="flex min-w-0 flex-1 items-center gap-2 px-2.5 py-2">
-          <span className="w-10 shrink-0 font-display text-sm font-bold uppercase tracking-wider">{team?.code ?? "TBD"}</span>
+          {!open && <span className="w-10 shrink-0 font-display text-sm font-bold uppercase tracking-wider">{team?.code ?? "TBD"}</span>}
           <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">
-            {ids?.map((id) => (
-              <span key={id} className={cn("mr-1.5", m.live?.serverId === id && serving && "font-semibold text-lime-accent")}>{lk.players.get(id)?.name.split(" ")[0]}</span>
+            {ids?.map((id, i) => (
+              <span key={id} className={cn("mr-1.5", open && "text-foreground", m.live?.serverId === id && serving && "font-semibold text-lime-accent")}>{open && i > 0 && <span className="mr-1.5 text-muted-foreground">/</span>}{open ? lk.players.get(id)?.name : lk.players.get(id)?.name.split(" ")[0]}</span>
             )) ?? "TBD"}
           </span>
           <span className={cn("h-2.5 w-2.5 shrink-0 rounded-full", serving ? "bg-lime shadow-glow" : "bg-transparent")} aria-label={serving ? "serving" : undefined} />
@@ -259,7 +262,8 @@ export function LiveMatchCard({ m }: { m: MatchSummary }) {
         <LiveDot />
         <span className="font-bold uppercase tracking-[0.14em] text-live">{m.status === "PAUSED" ? "Paused" : "Live"}</span>
         <CategoryBadge category={cat} />
-        <span className="ml-auto font-medium text-muted-foreground">{m.court ?? ""}{m.court ? " · " : ""}Game {m.games.length}</span>
+        {open && <span className="truncate text-muted-foreground">{tie.roundLabel}</span>}
+        <span className="ml-auto whitespace-nowrap font-medium text-muted-foreground">{m.court ?? ""}{m.court ? " · " : ""}Game {m.games.length}</span>
       </div>
       <div className="space-y-1.5">{row("A")}{row("B")}</div>
       <div className="mt-2.5 flex min-h-6 items-center gap-2 text-xs">

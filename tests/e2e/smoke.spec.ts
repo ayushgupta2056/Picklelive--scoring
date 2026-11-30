@@ -210,7 +210,7 @@ test("match day: setup → lineups → ref scoring → live public updates", asy
   await r2.getByLabel("Username").fill(process.env.REF_USERNAME ?? "referee");
   await r2.getByLabel("Password").fill(process.env.REF_PASSWORD ?? "ref12345");
   await r2.getByRole("button", { name: "Sign in" }).click();
-  await expect(r2.getByTestId("ref-team-a")).toBeVisible(); // console loaded after sign-in
+  await expect(r2.getByText(/signed in as/)).toBeVisible(); // console loaded after sign-in
   const tSel = r2.getByLabel("Tournament");
   if (await tSel.isVisible().catch(() => false)) await tSel.selectOption(tournamentId); // by id: names can repeat
   await r2.getByTestId("ref-team-a").selectOption({ label: "Alpha Aces" });

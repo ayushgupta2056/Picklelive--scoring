@@ -131,10 +131,16 @@ export function TvDock({ b, lk, effective, overridden, forceOpenTab, onSelect, o
     if (!forceOpenTab) scheduleClose();
   };
 
-  const views: { mode: Mode; label: string; desc: string; icon: typeof LayoutGrid }[] = [
-    { mode: "ALL", label: "All live ties", desc: "Every tie in progress", icon: LayoutGrid },
-    { mode: "ROTATE", label: "Rotate", desc: "One live tie at a time", icon: Repeat },
-  ];
+  const openMode = b.tournament.mode === "OPEN";
+  const views: { mode: Mode; label: string; desc: string; icon: typeof LayoutGrid }[] = openMode
+    ? [
+        { mode: "ALL", label: "All courts", desc: "Every court, live and next up", icon: LayoutGrid },
+        { mode: "ROTATE", label: "Rotate", desc: "One court at a time", icon: Repeat },
+      ]
+    : [
+        { mode: "ALL", label: "All live ties", desc: "Every tie in progress", icon: LayoutGrid },
+        { mode: "ROTATE", label: "Rotate", desc: "One live tie at a time", icon: Repeat },
+      ];
 
   return (
     <>
@@ -176,7 +182,7 @@ export function TvDock({ b, lk, effective, overridden, forceOpenTab, onSelect, o
               {/* tabs row */}
               <div className="flex flex-wrap items-center gap-2">
                 <div role="tablist" aria-label="Display type" className="inline-flex rounded-xl border border-white/10 bg-white/[0.04] p-1">
-                  {([["VIEWS", "Views", LayoutGrid], ["TEAM", "One team", Users], ["TIE", "One tie", Swords]] as const).map(([k, label, Icon]) => (
+                  {(openMode ? ([["VIEWS", "Views", LayoutGrid], ["TIE", "One match", Swords]] as const) : ([["VIEWS", "Views", LayoutGrid], ["TEAM", "One team", Users], ["TIE", "One tie", Swords]] as const)).map(([k, label, Icon]) => (
                     <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
                       className={cn("flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-4 text-sm font-bold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C6FF00]",
                         tab === k ? "bg-[#C6FF00] text-black" : "text-white/75 hover:bg-white/10 hover:text-white")}>
@@ -215,11 +221,11 @@ export function TvDock({ b, lk, effective, overridden, forceOpenTab, onSelect, o
                         </button>
                       );
                     })}
-                    <button onClick={() => setTab("TEAM")} className="flex min-h-20 w-64 shrink-0 cursor-pointer items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.03] p-4 text-left hover:border-white/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C6FF00]">
+                    {!openMode && <button onClick={() => setTab("TEAM")} className="flex min-h-20 w-64 shrink-0 cursor-pointer items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.03] p-4 text-left hover:border-white/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C6FF00]">
                       <Users className="h-7 w-7 text-white/70" /><span><span className="block font-display text-xl font-bold uppercase tracking-wide">One team</span><span className="text-sm text-white/60">Pick a team →</span></span>
-                    </button>
+                    </button>}
                     <button onClick={() => setTab("TIE")} className="flex min-h-20 w-64 shrink-0 cursor-pointer items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.03] p-4 text-left hover:border-white/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C6FF00]">
-                      <Swords className="h-7 w-7 text-white/70" /><span><span className="block font-display text-xl font-bold uppercase tracking-wide">One tie</span><span className="text-sm text-white/60">Pick a tie →</span></span>
+                      <Swords className="h-7 w-7 text-white/70" /><span><span className="block font-display text-xl font-bold uppercase tracking-wide">{openMode ? "One match" : "One tie"}</span><span className="text-sm text-white/60">{openMode ? "Pick a match →" : "Pick a tie →"}</span></span>
                     </button>
                   </div>
                 )}
@@ -265,16 +271,30 @@ export function TvDock({ b, lk, effective, overridden, forceOpenTab, onSelect, o
                             <span className="truncate">{t.roundLabel}</span>
                             <span className={cn("flex shrink-0 items-center gap-1", live && "text-[#FF6B85]")}>{live && <span className="h-2 w-2 rounded-full" style={{ background: LIVE }} />}{status}</span>
                           </span>
+                          {openMode ? (() => {
+                            const m = t.matches[0];
+                            const cat = lk.categories.get(m?.categoryId ?? "");
+                            const sc = m?.live ? [m.live.score.a, m.live.score.b] : [m?.gamesA ?? 0, m?.gamesB ?? 0];
+                            return (
+                              <span className="mt-2 grid gap-1">
+                                <span className="flex items-center gap-2 text-xs font-bold"><span className="rounded px-1.5" style={{ background: `${cat?.color}33`, color: cat?.color }}>{cat?.code}</span><span className="text-white/60">{m?.court}</span></span>
+                                {[A, B].map((x, i) => (
+                                  <span key={i} className="flex items-center gap-2"><span className="h-5 w-1 shrink-0 rounded" style={{ background: x?.color }} /><span className="min-w-0 flex-1 truncate text-sm font-semibold">{x?.name}</span><span className="score-display text-xl">{sc[i]}</span></span>
+                                ))}
+                              </span>
+                            );
+                          })() : (<>
                           <span className="mt-2 flex items-center justify-between gap-2">
                             <TeamBadge team={A} size={40} />
                             <span className="score-display text-4xl">{t.scoreA}<span className="mx-1 text-white/35">–</span>{t.scoreB}</span>
                             <TeamBadge team={B} size={40} />
                           </span>
                           <span className="mt-1 flex justify-between gap-2 text-xs font-semibold text-white/75"><span className="truncate">{A?.name}</span><span className="truncate text-right">{B?.name}</span></span>
+                          </>)}
                         </button>
                       );
                     })}
-                    {!ties.length && <p className="p-4 text-white/60">No ties yet.</p>}
+                    {!ties.length && <p className="p-4 text-white/60">{openMode ? "No matches yet." : "No ties yet."}</p>}
                   </div>
                 )}
               </div>

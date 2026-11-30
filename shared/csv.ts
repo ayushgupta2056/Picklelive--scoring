@@ -113,3 +113,6 @@ export function parsePlayerCsv(text: string, teamCodes: string[]): CsvRowResult[
     return { row: i + 2, ok: errors.length === 0, errors, data: errors.length ? undefined : data };
   });
 }
+
+/** OPEN mode entries: one row per entry (player2 empty for singles). Players are matched by exact name. */
+export const ENTRY_CSV_TEMPLATE = "category_code,player1,player2,seed\nMD,Arjun Sharma,Rohan Iyer,1\nOS,Arjun Sharma,,\n";

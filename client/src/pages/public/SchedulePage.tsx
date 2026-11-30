@@ -26,10 +26,10 @@ export default function SchedulePage() {
         (!f.day || dayKey(m.scheduledAt, tz) === f.day) &&
         (!f.court || m.court === f.court) &&
         (!f.category || m.categoryId === f.category) &&
-        (!f.team || t.teamAId === f.team || t.teamBId === f.team) &&
+        (!f.team || t.teamAId === f.team || t.teamBId === f.team || (b.tournament.mode === "OPEN" && [...(m.lineupA ?? []), ...(m.lineupB ?? [])].includes(f.team))) &&
         (!f.stage || t.stageId === f.stage))
       .sort((x, y) => (x.m.scheduledAt ?? "9").localeCompare(y.m.scheduledAt ?? "9") || (x.m.court ?? "").localeCompare(y.m.court ?? "", undefined, { numeric: true }));
-  }, [b.ties, f, tz]);
+  }, [b.ties, b.tournament.mode, f, tz]);
   const days = [...new Set(b.ties.flatMap((t) => t.matches.map((m) => dayKey(m.scheduledAt, tz))))].sort();
 
   // day → time → rows
@@ -77,7 +77,7 @@ export default function SchedulePage() {
       <div id="schedule-filters" className={cn("no-print mb-6 grid grid-cols-2 gap-2 md:grid md:grid-cols-4", !showFilters && "hidden")}>
         {sel("court", "Courts", b.tournament.courtNames.map((c) => [c, c]))}
         {sel("category", "Categories", b.categories.map((c) => [c.id, c.name]))}
-        {sel("team", "Teams", b.teams.map((t) => [t.id, t.name]))}
+        {b.tournament.mode === "OPEN" ? sel("team", "Players", b.players.map((p) => [p.id, p.name])) : sel("team", "Teams", b.teams.map((t) => [t.id, t.name]))}
         {sel("stage", "Stages", b.stages.map((s) => [s.id, s.name]))}
       </div>
 
@@ -121,10 +121,11 @@ function MatchRow({ m, t, lk, base }: Row & { lk: ReturnType<typeof useT>["lk"];
     const g = m.live?.score;
     return (
       <div className={cn("flex items-center gap-2", lost && "opacity-55")}>
-        <TeamChip team={team} size="sm" />
+        {!team?.memberIds.length && <TeamChip team={team} size="sm" />}
+        {!!team?.memberIds.length && <span className="h-6 w-1.5 shrink-0 rounded-full" style={{ background: team.color }} aria-hidden />}
         <span className="min-w-0 flex-1 truncate text-sm">
           <span className="font-semibold">{team?.name ?? "TBD"}</span>
-          {ids && <span className="ml-1.5 text-muted-foreground">{lineupNames(ids, lk.players, true)}</span>}
+          {ids && !team?.memberIds.length && <span className="ml-1.5 text-muted-foreground">{lineupNames(ids, lk.players, true)}</span>}
         </span>
         {done && <span className={cn("font-display text-lg font-bold tnum", m.winner === s && "text-lime-accent")}>{s === "A" ? m.gamesA : m.gamesB}</span>}
         {live && g && <span className="font-display text-xl font-extrabold tnum">{s === "A" ? g.a : g.b}</span>}

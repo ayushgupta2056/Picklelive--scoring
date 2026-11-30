@@ -60,6 +60,8 @@ export function PageTitle({ eyebrow, title, children }: { eyebrow?: string; titl
   );
 }
 
+const navLabel = (l: string, b?: TournamentBundle) => (b?.tournament.mode === "OPEN" && l === "Teams" ? "Entries" : l);
+
 function liveCount(b?: TournamentBundle) {
   return b ? b.ties.reduce((n, t) => n + t.matches.filter((m) => m.status === "LIVE").length, 0) : 0;
 }
@@ -152,7 +154,7 @@ export default function PublicRoutes() {
                   className={({ isActive }) => cn("relative flex h-12 items-center gap-2 px-3.5 text-sm font-semibold transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring", isActive ? "text-foreground" : "text-muted-foreground hover:text-foreground")}>
                   {({ isActive }) => (
                     <>
-                      <n.icon className={cn("h-4 w-4", isActive && "text-lime-accent")} aria-hidden /> {n.label}
+                      <n.icon className={cn("h-4 w-4", isActive && "text-lime-accent")} aria-hidden /> {navLabel(n.label, q.data)}
                       {isActive && <motion.span layoutId="tab-indicator" transition={spring} className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-lime shadow-glow" />}
                     </>
                   )}
@@ -195,7 +197,7 @@ export default function PublicRoutes() {
                   <>
                     {isActive && <motion.span layoutId="bottom-pill" transition={spring} className="absolute inset-0 -z-10 rounded-xl bg-lime/10ring-1 ring-lime/25" />}
                     <n.icon className={cn("h-5 w-5", isActive && "text-lime-accent")} aria-hidden />
-                    {n.label}
+                    {navLabel(n.label, q.data)}
                   </>
                 )}
               </NavLink>

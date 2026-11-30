@@ -11,7 +11,7 @@ test("multiple referees share one login simultaneously", async ({ browser }) => 
     await p.getByLabel("Username").fill(user);
     await p.getByLabel("Password").fill(pass);
     await p.getByRole("button", { name: "Sign in" }).click();
-    await expect(p.getByTestId("ref-team-a")).toBeVisible();
+    await expect(p.getByText(/signed in as/)).toBeVisible();
   }
   // every device is still signed in after the others logged in
   for (const p of pages) {

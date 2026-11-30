@@ -18,11 +18,19 @@ export function entryName(players: { name: string }[]): string {
   return players.map((p) => p.name).join(" / ");
 }
 
-async function nextCode(tx: Tx, tournamentId: string) {
+/** Short, readable chip code from surnames: "SHARMA" (singles) or "SHA·IYE" (doubles); unique per tournament. */
+export function entryCode(players: { name: string }[]): string {
+  const sur = (n: string) => (n.trim().split(/\s+/).pop() ?? n).toUpperCase().replace(/[^A-Z0-9]/g, "");
+  return players.length === 1 ? sur(players[0].name).slice(0, 7) || "P" : players.map((p) => sur(p.name).slice(0, 3)).join("·");
+}
+
+async function nextCode(tx: Tx, tournamentId: string, players: { name: string }[]) {
   const n = await tx.team.count({ where: { tournamentId } });
-  for (let i = n + 1; ; i++) {
-    const code = `E${i}`;
-    if (!(await tx.team.findFirst({ where: { tournamentId, code } }))) return { code, color: PALETTE[i % PALETTE.length] };
+  const base = entryCode(players);
+  const color = PALETTE[n % PALETTE.length];
+  for (let i = 1; ; i++) {
+    const code = i === 1 ? base : `${base}${i}`;
+    if (!(await tx.team.findFirst({ where: { tournamentId, code } }))) return { code, color };
   }
 }
 
@@ -50,7 +58,7 @@ export async function createEntry(tournamentId: string, input: { categoryId: str
   const dupeErrors = errors.filter((e) => e.includes("already entered"));
   if (dupeErrors.length) throw new HttpError(409, dupeErrors.join("; "));
   if (errors.length && !input.overrideReason?.trim()) throw new HttpError(422, "Entry not eligible", { errors });
-  const { code, color } = await nextCode(prisma, tournamentId);
+  const { code, color } = await nextCode(prisma, tournamentId, players);
   return prisma.team.create({
     data: { tournamentId, categoryId: input.categoryId, memberIds: input.playerIds, name: entryName(players), code, color, seed: input.seed ?? null },
   });

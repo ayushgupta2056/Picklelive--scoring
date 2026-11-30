@@ -10,7 +10,15 @@ export default function Dashboard() {
   const matches = b.ties.flatMap((x) => x.matches);
   const live = matches.filter((m) => m.status === "LIVE" || m.status === "PAUSED");
   const done = matches.filter((m) => ["FINISHED", "WALKOVER", "RETIRED"].includes(m.status)).length;
-  const steps = [
+  const open = t.mode === "OPEN";
+  const steps = open ? [
+    { ok: t.categories.length > 0, label: "Categories", to: "categories" },
+    { ok: t.players.length > 0, label: "Players", to: "players" },
+    { ok: t.teams.length >= 2, label: "Entries", to: "entries" },
+    { ok: t.stages.length > 0, label: "Draws (groups / knockout)", to: "stages" },
+    { ok: b.ties.length > 0, label: "Generate matches", to: "stages" },
+    { ok: matches.some((m) => m.scheduledAt), label: "Schedule", to: "schedule" },
+  ] : [
     { ok: t.categories.length > 0, label: "Categories", to: "categories" },
     { ok: t.templates.length > 0, label: "Tie format", to: "formats" },
     { ok: t.teams.length >= 2, label: "Teams", to: "teams" },
@@ -24,7 +32,7 @@ export default function Dashboard() {
     <div>
       <PageHeader title="Dashboard" description={`Public page: /t/${t.slug}`} />
       <div className="grid gap-3 sm:grid-cols-4">
-        {[["Teams", t.teams.length], ["Players", t.players.length], ["Ties", b.ties.length], ["Matches done", `${done}/${matches.length}`]].map(([l, v]) => (
+        {(open ? [["Entries", t.teams.length], ["Players", t.players.length], ["Categories", new Set(t.teams.map((e) => e.categoryId)).size], ["Matches done", `${done}/${matches.length}`]] : [["Teams", t.teams.length], ["Players", t.players.length], ["Ties", b.ties.length], ["Matches done", `${done}/${matches.length}`]]).map(([l, v]) => (
           <Card key={l} className="p-4"><div className="text-3xl font-black tnum">{v}</div><div className="text-sm text-muted-foreground">{l}</div></Card>
         ))}
       </div>
@@ -39,9 +47,10 @@ export default function Dashboard() {
                 <li key={m.id}>
                   <Link to={`/t/${t.slug}/match/${m.id}`} target="_blank" className="flex items-center gap-2 rounded-xl border p-3 hover:bg-accent/40">
                     <CategoryBadge category={lk.categories.get(m.categoryId)} />
+                    {open ? <span className="min-w-0 truncate text-sm font-semibold">{lk.teams.get(tie.teamAId ?? "")?.name} <b className="tnum">{m.live?.score.a}-{m.live?.score.b}</b> {lk.teams.get(tie.teamBId ?? "")?.name}</span> : <>
                     <TeamChip team={lk.teams.get(tie.teamAId ?? "")} size="sm" />
                     <b className="tnum">{m.live?.score.a}-{m.live?.score.b}</b>
-                    <TeamChip team={lk.teams.get(tie.teamBId ?? "")} size="sm" />
+                    <TeamChip team={lk.teams.get(tie.teamBId ?? "")} size="sm" /></>}
                     <span className="text-sm text-muted-foreground">{m.court} · G{m.games.length} · {m.live?.call}</span>
                     <span className="ml-auto"><StatusPill status={m.status} /></span>
                   </Link>

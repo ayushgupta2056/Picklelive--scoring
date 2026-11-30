@@ -1,7 +1,8 @@
 import { motion, useReducedMotion, type Variants } from "framer-motion";
 import { CalendarClock, History, Radio } from "lucide-react";
 import { useT } from "@/components/public/context";
-import { LiveMatchCard, TieCard } from "@/components/public/MatchBits";
+import { LiveMatchCard, MatchRow, TieCard } from "@/components/public/MatchBits";
+import { useState } from "react";
 import { EmptyState, LiveDot } from "@/components/match/bits";
 import { cn } from "@/lib/utils";
 
@@ -49,6 +50,51 @@ function Item({ children }: { children: React.ReactNode }) {
 }
 
 export default function LiveHome() {
+  const { b } = useT();
+  if (b.tournament.mode === "OPEN") return <OpenHome />;
+  return <TeamHome />;
+}
+
+/** OPEN tournaments: everything is per match: what's on each court, what's next, recent results; filter by category. */
+function OpenHome() {
+  const { b, lk } = useT();
+  const [cat, setCat] = useState("");
+  const all = b.ties.filter((t) => t.matches[0] && (!cat || t.matches[0].categoryId === cat)).map((t) => ({ t, m: t.matches[0] }));
+  const live = all.filter(({ m }) => m.status === "LIVE" || m.status === "PAUSED").sort((x, y) => (x.m.court ?? "").localeCompare(y.m.court ?? "", undefined, { numeric: true }));
+  const upcoming = all.filter(({ t, m }) => t.teamAId && t.teamBId && ["SCHEDULED", "LINEUP"].includes(m.status)).sort((x, y) => time(x.m.scheduledAt) - time(y.m.scheduledAt)).slice(0, 8);
+  const recent = all.filter(({ m }) => ["FINISHED", "WALKOVER", "RETIRED"].includes(m.status)).sort((x, y) => time(y.m.updatedAt) - time(x.m.updatedAt)).slice(0, 8);
+  const cats = b.categories.filter((c) => b.ties.some((t) => t.matches[0]?.categoryId === c.id));
+  return (
+    <div className="space-y-10 sm:space-y-14">
+      {cats.length > 1 && (
+        <div className="-mb-4 flex flex-wrap gap-2" role="group" aria-label="Filter by category">
+          {[{ id: "", name: "All categories", color: "#C6FF00" }, ...cats].map((c) => (
+            <button key={c.id} onClick={() => setCat(c.id)} aria-pressed={cat === c.id} data-testid={`cat-filter-${lk.categories.get(c.id)?.code ?? "ALL"}`}
+              className={cn("flex h-10 items-center gap-2 rounded-full border px-3.5 text-sm font-semibold transition-colors", cat === c.id ? "border-foreground/40 bg-foreground/10" : "text-muted-foreground hover:bg-accent")}>
+              <span className="h-2.5 w-2.5 rounded-full" style={{ background: c.color }} aria-hidden /> {c.name}
+            </button>
+          ))}
+        </div>
+      )}
+      <section aria-labelledby="live-h">
+        <SectionHead id="live-h" icon={<Radio className="h-5 w-5" />} title="On court now" count={live.length} live />
+        {live.length ? (
+          <Grid className="sm:grid-cols-2 xl:grid-cols-3">{live.map(({ m }) => <Item key={m.id}><LiveMatchCard m={m} /></Item>)}</Grid>
+        ) : <EmptyState icon={<Radio className="h-7 w-7" />} title="Nothing live right now">Scores appear here the moment the first serve is hit. No refresh needed.</EmptyState>}
+      </section>
+      <section aria-labelledby="next-h">
+        <SectionHead id="next-h" icon={<CalendarClock className="h-5 w-5" />} title="Up next" count={upcoming.length} />
+        {upcoming.length ? <Grid className="lg:grid-cols-2">{upcoming.map(({ t, m }) => <Item key={m.id}><MatchRow m={m} tie={t} detailed /></Item>)}</Grid> : <p className="text-sm text-muted-foreground">No upcoming matches.</p>}
+      </section>
+      <section aria-labelledby="recent-h">
+        <SectionHead id="recent-h" icon={<History className="h-5 w-5" />} title="Recent results" count={recent.length} />
+        {recent.length ? <Grid className="lg:grid-cols-2">{recent.map(({ t, m }) => <Item key={m.id}><MatchRow m={m} tie={t} detailed /></Item>)}</Grid> : <p className="text-sm text-muted-foreground">No results yet.</p>}
+      </section>
+    </div>
+  );
+}
+
+function TeamHome() {
   const { b } = useT();
   const liveTies = b.ties.filter((t) => t.matches.some((m) => m.status === "LIVE" || m.status === "PAUSED") || t.status === "IN_PROGRESS" || t.status === "DECIDED");
   const liveMatches = b.ties.flatMap((t) => t.matches).filter((m) => m.status === "LIVE" || m.status === "PAUSED").sort((a, c) => (a.court ?? "").localeCompare(c.court ?? ""));

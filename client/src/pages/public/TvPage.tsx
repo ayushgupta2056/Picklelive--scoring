@@ -118,7 +118,7 @@ export default function TvPage() {
         <h1 className="min-w-0 truncate font-display font-bold uppercase tracking-wide" style={{ fontSize: L.u * 2.1, lineHeight: 1 }}>{b.tournament.name}</h1>
         <span className="flex shrink-0 items-center gap-[0.4em] rounded-md border border-white/15 bg-white/5 px-[0.6em] py-[0.15em] font-display font-semibold uppercase tracking-[0.18em] text-white/75" style={{ fontSize: L.u * 0.95 }}>
           {display.mode === "TEAM" && focusTeam && <span className="h-[0.7em] w-[0.7em] rounded-full" style={{ background: focusTeam.color }} />}
-          {needsPick ? "Choose a view" : modeLabel(display, lk)}
+          {needsPick ? "Choose a view" : modeLabel(display, lk, b.tournament.mode === "OPEN")}
         </span>
         <div className="ml-auto flex shrink-0 items-center" style={{ gap: L.pad }}>
           {!online && (
@@ -154,14 +154,14 @@ export default function TvPage() {
               <span className="grid place-items-center rounded-3xl border border-white/10 bg-white/5" style={{ width: L.u * 7, height: L.u * 7 }}>
                 {needsPick === "TEAM" ? <Users style={{ width: L.u * 3.4, height: L.u * 3.4 }} className="text-[#C6FF00]" /> : <Swords style={{ width: L.u * 3.4, height: L.u * 3.4 }} className="text-[#C6FF00]" />}
               </span>
-              <p className="font-display font-bold uppercase tracking-wide" style={{ fontSize: L.u * 3.6 }}>Select {needsPick === "TEAM" ? "a team" : "a tie"} to display</p>
+              <p className="font-display font-bold uppercase tracking-wide" style={{ fontSize: L.u * 3.6 }}>Select {needsPick === "TEAM" ? (b.tournament.mode === "OPEN" ? "an entry" : "a team") : b.tournament.mode === "OPEN" ? "a match" : "a tie"} to display</p>
               <p className="flex items-center gap-2 text-white/70" style={{ fontSize: L.u * 1.4 }}>Pick one from the panel below <ChevronDown style={{ width: "1.2em", height: "1.2em" }} /></p>
             </div>
           </div>
         ) : current.length === 0 ? (
           <div className="grid h-full place-items-center text-center">
             <div>
-              <p className="font-display font-bold uppercase tracking-wide" style={{ fontSize: L.u * 4 }}>No live ties right now</p>
+              <p className="font-display font-bold uppercase tracking-wide" style={{ fontSize: L.u * 4 }}>{b.tournament.mode === "OPEN" ? "No matches on court right now" : "No live ties right now"}</p>
               <p className="text-white/70" style={{ fontSize: L.u * 1.6 }}>Scores appear here automatically.</p>
             </div>
           </div>
@@ -179,7 +179,9 @@ export default function TvPage() {
             >
               {current.map((t, i) => (
                 <motion.div key={t.id} className="min-h-0 min-w-0" initial={reduce ? false : { opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: reduce ? 0 : i * 0.06, duration: 0.4, ease: [0.16, 1, 0.3, 1] }}>
-                  <TvTie tie={t} lk={lk} photos={display.showPhotos !== false} tz={b.tournament.timezone} L={L} />
+                  {b.tournament.mode === "OPEN"
+                    ? <TvCourtCard tie={t} lk={lk} photos={display.showPhotos !== false} tz={b.tournament.timezone} L={L} />
+                    : <TvTie tie={t} lk={lk} photos={display.showPhotos !== false} tz={b.tournament.timezone} L={L} />}
                 </motion.div>
               ))}
             </motion.div>
@@ -208,6 +210,7 @@ interface Layout {
   headH: number;
   rowH: number;
   cardW: number;
+  cardH: number;
   sideW: number;
   vars: React.CSSProperties;
 }
@@ -240,13 +243,18 @@ function useLayout(n: number, matches: number, sideFrac = 0): Layout {
     const inner = Math.max(4, u * 0.5);
     const rowH = (cardH - headH - inner * (matches + 1)) / matches;
     const vars = { "--tv-u": `${u}px` } as React.CSSProperties;
-    return { u, pad, headerH, tickerH, cols, rows, headH, rowH, cardW, sideW, vars };
+    return { u, pad, headerH, tickerH, cols, rows, headH, rowH, cardW, cardH, sideW, vars };
   }, [w, h, n, matches, sideFrac]);
 }
 
 // ------------------------------------------------------------------ pieces
 
-function modeLabel(d: DisplaySettings, lk: Lk) {
+function modeLabel(d: DisplaySettings, lk: Lk, open = false) {
+  if (open && d.mode === "TIE") {
+    const t = lk.ties.get(d.tieId ?? "");
+    return t ? `Featured · ${lk.categories.get(t.matches[0]?.categoryId ?? "")?.code ?? ""} ${t.roundLabel ?? ""}` : "Featured match";
+  }
+  if (open && d.mode === "ALL") return "All courts";
   if (d.mode === "TEAM") return lk.teams.get(d.teamId ?? "")?.name ?? "Team";
   if (d.mode === "TIE") {
     const t = lk.ties.get(d.tieId ?? "");
@@ -269,6 +277,16 @@ export function pagesFor(b: TournamentBundle, d: DisplaySettings): TieSummary[] 
     const next = mine.filter((t) => t.status === "SCHEDULED").sort((x, y) => firstAt(x) - firstAt(y))[0];
     const last = mine.filter((t) => t.status === "FINISHED").sort((x, y) => firstAt(y) - firstAt(x))[0];
     return [next ?? last].filter(Boolean) as TieSummary[];
+  }
+  if (b.tournament.mode === "OPEN") {
+    // One card per court: what's on now, then the next matches waiting, to fill the screen
+    const court = (t: TieSummary) => t.matches[0]?.court ?? "~";
+    const onCourt = ready.filter((t) => t.matches.some((m) => m.status === "LIVE" || m.status === "PAUSED")).sort((x, y) => court(x).localeCompare(court(y), undefined, { numeric: true }));
+    if (d.mode === "ROTATE") return onCourt;
+    const busy = new Set(onCourt.map(court));
+    const next = ready.filter((t) => ["SCHEDULED", "LINEUP"].includes(t.matches[0]?.status ?? "") && !busy.has(court(t))).sort((x, y) => firstAt(x) - firstAt(y));
+    const nextPerCourt = next.filter((t, i) => next.findIndex((x) => court(x) === court(t)) === i);
+    return [...onCourt, ...nextPerCourt].slice(0, Math.max(6, onCourt.length));
   }
   const live = ready.filter(isLiveTie).sort((x, y) => firstAt(x) - firstAt(y));
   if (live.length) return live;
@@ -482,7 +500,7 @@ function Ticker({ b, lk, L }: { b: TournamentBundle; lk: Lk; L: Layout }) {
         winner: code(m.winner === "A" ? t.teamAId : t.teamBId),
       }));
     const ties = b.ties.filter((t) => t.status === "FINISHED").map((t) => ({ key: `tie-${t.id}`, kind: "tie" as const, text: `${code(t.teamAId)} ${t.scoreA}–${t.scoreB} ${code(t.teamBId)}`, cat: undefined, detail: t.winner === "DRAW" ? "Tie drawn" : "Tie final", winner: "" }));
-    return [...ties, ...results];
+    return b.tournament.mode === "OPEN" ? results : [...ties, ...results];
   }, [b, lk]);
   if (!items.length) return <div className="shrink-0" style={{ height: L.tickerH * 0.35 }} />;
   const fs = L.tickerH * 0.4;
@@ -514,5 +532,86 @@ function Ticker({ b, lk, L }: { b: TournamentBundle; lk: Lk; L: Layout }) {
         )}
       </div>
     </footer>
+  );
+}
+
+/** OPEN mode: one court, one match, broadcast-style. Names, photos and the live score fill the card. */
+function TvCourtCard({ tie, lk, photos, tz, L }: { tie: TieSummary; lk: Lk; photos: boolean; tz: string; L: Layout }) {
+  const m = tie.matches[0];
+  const A = lk.teams.get(tie.teamAId ?? "");
+  const B = lk.teams.get(tie.teamBId ?? "");
+  const cat = lk.categories.get(m.categoryId);
+  const live = m.status === "LIVE" || m.status === "PAUSED";
+  const done = DONE.includes(m.status);
+  const W = L.cardW;
+  const H = L.cardH;
+  const headH = Math.max(28, Math.min(H * 0.2, W * 0.09));
+  const rowH = (H - headH - L.u * 1.2) / 2;
+  const scoreFs = Math.min(rowH * 0.78, W * 0.16);
+  const doubles = (m.lineupA?.length ?? 2) > 1;
+  const nameFs = Math.max(12, Math.min(rowH * (doubles ? 0.27 : 0.36), W * 0.05));
+  const face = Math.min(rowH * 0.62, W * 0.11);
+  const smallFs = Math.max(11, headH * 0.36);
+  const status = live ? (m.status === "PAUSED" ? "Paused" : `Live · Game ${m.games.length}`) : done ? "Final" : `Next · ${fmtTime(m.scheduledAt, tz)}`;
+  const flag = live && m.live ? (m.live.matchPoint.length ? "Match point" : m.live.gamePoint.length ? "Game point" : m.live.switchEndsAlert ? "Switch ends" : m.live.activeTimeout ? "Timeout" : null) : null;
+  const row = (s: "A" | "B") => {
+    const team = s === "A" ? A : B;
+    const ids = s === "A" ? m.lineupA : m.lineupB;
+    const serving = live && m.live?.servingTeam === s;
+    const score = live && m.live ? (s === "A" ? m.live.score.a : m.live.score.b) : done ? (s === "A" ? m.gamesA : m.gamesB) : null;
+    const lost = done && m.winner && m.winner !== s;
+    return (
+      <div className="relative flex min-h-0 items-center overflow-hidden rounded-[0.8vmin] bg-white/[0.04]" style={{ height: rowH, gap: L.u * 0.9, paddingLeft: L.u * 0.9, opacity: lost ? 0.55 : 1 }}>
+        <span aria-hidden className="absolute inset-y-0 left-0" style={{ width: Math.max(4, L.u * 0.35), background: team?.color ?? "#444" }} />
+        {photos && ids && (
+          <div className="flex shrink-0">
+            {ids.map((id, i) => <span key={id} className="relative" style={{ marginLeft: i ? -face * 0.18 : 0, zIndex: ids.length - i }}><Face p={lk.players.get(id)} team={team} show size={face} /></span>)}
+          </div>
+        )}
+        <div className="min-w-0 flex-1 leading-[1.08]">
+          {ids?.length ? ids.map((id) => {
+            const isServer = serving && m.live?.serverId === id;
+            return (
+              <div key={id} className="flex items-center truncate font-display font-bold uppercase tracking-wide" style={{ fontSize: nameFs, gap: nameFs * 0.3, color: isServer ? LIME : undefined }}>
+                <span className="truncate">{lk.players.get(id)?.name}</span>
+                {isServer && <ServeBall size={nameFs * 0.5} />}
+              </div>
+            );
+          }) : <div className="font-display font-bold uppercase text-white/60" style={{ fontSize: nameFs }}>{team?.name ?? "TBD"}</div>}
+          {done && m.winner === s && <span className="inline-flex items-center gap-1 font-display font-bold uppercase tracking-[0.16em] text-[#C6FF00]" style={{ fontSize: nameFs * 0.5 }}><Check style={{ width: "1.1em", height: "1.1em" }} strokeWidth={3} /> Winner</span>}
+        </div>
+        {m.games.length > 1 || done ? (
+          <div className="flex shrink-0 tnum" style={{ gap: L.u * 0.3 }}>
+            {(done ? m.games.filter((g) => g.winner) : m.games.slice(0, -1)).map((g, i) => {
+              const won = s === "A" ? g.a > g.b : g.b > g.a;
+              return <span key={i} className={cn("grid place-items-center rounded font-display font-bold", won ? "bg-white/15 text-white" : "text-white/50")} style={{ minWidth: nameFs * 1.5, height: nameFs * 1.4, fontSize: nameFs * 0.85 }}>{s === "A" ? g.a : g.b}</span>;
+            })}
+          </div>
+        ) : null}
+        <span className={cn("score-display grid h-full shrink-0 place-items-center", serving ? "bg-[#C6FF00] text-black" : "bg-white/[0.06]")} style={{ width: scoreFs * 1.5, fontSize: score == null ? scoreFs * 0.4 : scoreFs }}>
+          {score == null ? "–" : <AnimatedNumber value={score} />}
+        </span>
+      </div>
+    );
+  };
+  return (
+    <section className={cn("relative flex h-full flex-col overflow-hidden rounded-[1.2vmin] border bg-[#0B0B0E]", live ? "border-[#FF3B5C]/45" : "border-white/10")}
+      style={live ? { boxShadow: `0 0 0 1px ${LIVE}33, 0 0 ${L.u * 3}px -${L.u}px ${LIVE}66` } : undefined}
+      aria-label={`${m.court ?? "Court"}: ${A?.name ?? "TBD"} vs ${B?.name ?? "TBD"}`} data-testid="tv-court-card">
+      <div className="relative flex shrink-0 items-center" style={{ height: headH, paddingInline: L.u * 1.1, gap: L.u * 0.8 }}>
+        <div aria-hidden className="absolute inset-0" style={{ background: `linear-gradient(90deg, ${cat?.color ?? "#333"}38, transparent 70%)` }} />
+        <span className="relative font-display font-extrabold uppercase tracking-wide text-[#C6FF00]" style={{ fontSize: headH * 0.58 }}>{m.court ?? "Court TBD"}</span>
+        <span className="relative rounded px-[0.4em] font-display font-bold uppercase tracking-wider" style={{ fontSize: smallFs, background: `${cat?.color}2E`, color: cat?.color, boxShadow: `inset 0 0 0 1px ${cat?.color}66` }}>{cat?.code}</span>
+        <span className="relative min-w-0 truncate font-display font-semibold uppercase tracking-wider text-white/70" style={{ fontSize: smallFs }}>{tie.roundLabel}</span>
+        <span className="relative ml-auto flex shrink-0 items-center gap-[0.4em] whitespace-nowrap font-display font-bold uppercase tracking-[0.14em]" style={{ fontSize: smallFs, color: live ? "#FF6B85" : done ? LIME : "rgba(255,255,255,.75)" }}>
+          {live && <LivePip size={smallFs * 0.6} />}{status}
+        </span>
+        {flag && <span className="relative rounded px-[0.4em] font-display font-bold uppercase text-black" style={{ fontSize: smallFs, background: flag === "Timeout" ? "#FBBF24" : flag === "Switch ends" ? "#fff" : LIME }}>{flag}</span>}
+      </div>
+      <div className="flex min-h-0 flex-1 flex-col justify-center" style={{ padding: L.u * 0.4, gap: L.u * 0.4 }}>
+        {row("A")}
+        {row("B")}
+      </div>
+    </section>
   );
 }

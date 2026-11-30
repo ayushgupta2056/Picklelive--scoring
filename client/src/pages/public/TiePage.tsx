@@ -1,4 +1,4 @@
-import { Link, useParams } from "react-router-dom";
+import { Link, Navigate, useParams } from "react-router-dom";
 import { motion, useReducedMotion } from "framer-motion";
 import { ArrowLeft, Trophy } from "lucide-react";
 import { useT } from "@/components/public/context";
@@ -16,6 +16,7 @@ export default function TiePage() {
   useRooms([`tie:${tieId}`]);
   const tie = lk.ties.get(tieId);
   if (!tie) return <EmptyState title="Tie not found" />;
+  if (b.tournament.mode === "OPEN" && tie.matches[0]) return <Navigate to={`${base}/match/${tie.matches[0].id}`} replace />;
   const tz = b.tournament.timezone;
   const a = lk.teams.get(tie.teamAId ?? "");
   const bt = lk.teams.get(tie.teamBId ?? "");

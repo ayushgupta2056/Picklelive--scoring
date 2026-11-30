@@ -14,7 +14,11 @@ export function PlayersPage() {
   const [q, setQ] = useState("");
   const [team, setTeam] = useState("");
   const stats = useMemo(() => playerStats(b), [b]);
-  const list = b.players.filter((p) => p.name.toLowerCase().includes(q.trim().toLowerCase()) && (!team || p.teamId === team));
+  const open = b.tournament.mode === "OPEN";
+  // OPEN mode filters by category entered (an entry's category), team mode by team
+  const inFilter = (pid: string, teamId: string | null) => !team || (open ? b.teams.some((e) => e.categoryId === team && e.memberIds.includes(pid)) : teamId === team);
+  const filters = open ? b.categories.filter((c) => b.teams.some((e) => e.categoryId === c.id)).map((c) => ({ id: c.id, code: c.code, color: c.color })) : b.teams;
+  const list = b.players.filter((p) => p.name.toLowerCase().includes(q.trim().toLowerCase()) && inFilter(p.id, p.teamId));
   return (
     <div>
       <PageTitle eyebrow={`${b.players.length} players`} title="Players" />
@@ -23,8 +27,8 @@ export function PlayersPage() {
           <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
           <Input type="search" placeholder="Search players" value={q} onChange={(e) => setQ(e.target.value)} className="pl-10" aria-label="Search players" />
         </div>
-        <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1" role="group" aria-label="Filter by team">
-          {[{ id: "", code: "All teams" }, ...b.teams].map((t) => (
+        <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1" role="group" aria-label={open ? "Filter by category" : "Filter by team"}>
+          {[{ id: "", code: open ? "All" : "All teams" }, ...filters].map((t) => (
             <button key={t.id || "all"} onClick={() => setTeam(t.id)} aria-pressed={team === t.id}
               className={cn("flex h-11 shrink-0 items-center gap-2 rounded-full border px-4 text-sm font-semibold transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", team === t.id ? "border-lime bg-lime/10 text-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground")}>
               {"color" in t && <span className="h-2.5 w-2.5 rounded-full" style={{ background: t.color }} aria-hidden />}
@@ -46,7 +50,7 @@ export function PlayersPage() {
                   <span className="block truncate font-semibold">{p.name}</span>
                   <span className="text-xs text-muted-foreground">{p.gender === "MALE" ? "M" : "F"} · {p.ageGroup}{s && s.played ? ` · ${s.won}W ${s.lost}L` : ""}</span>
                 </span>
-                <TeamChip team={t} size="sm" />
+                {!open && <TeamChip team={t} size="sm" />}
               </Link>
             </li>
           );
@@ -73,6 +77,15 @@ export function PlayerPage() {
           <Avatar name={p.name} url={p.photoUrl} color={team?.color} size="xl" />
           <div className="min-w-0 flex-1">
             {team && <Link to={`${base}/teams/${team.id}`} className="inline-flex items-center gap-2 text-sm font-semibold text-muted-foreground hover:text-foreground"><TeamChip team={team} size="sm" /> {team.name}</Link>}
+            {b.tournament.mode === "OPEN" && (
+              <div className="flex flex-wrap gap-1.5">
+                {b.teams.filter((e) => e.memberIds.includes(p.id)).map((e) => (
+                  <Link key={e.id} to={`${base}/teams/${e.id}`} className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold text-muted-foreground hover:text-foreground">
+                    <CategoryBadge category={lk.categories.get(e.categoryId ?? "")} /> {e.memberIds.length > 1 ? `with ${e.memberIds.filter((x) => x !== p.id).map((x) => lk.players.get(x)?.name.split(" ")[0]).join(", ")}` : "Singles"}
+                  </Link>
+                ))}
+              </div>
+            )}
             <h1 className="mt-1 font-display text-4xl font-extrabold uppercase leading-none tracking-tight sm:text-6xl">{p.name}</h1>
             <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-sm text-muted-foreground">
               <span>{p.gender === "MALE" ? "Male" : "Female"}</span><span>{p.ageGroup}</span>
@@ -109,7 +122,9 @@ export function PlayerPage() {
                   <Link to={`${base}/match/${id}`} className="flex min-h-14 flex-wrap items-center gap-2 px-3 py-2.5 transition-colors hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
                     {m.winner && <span className={cn("grid h-7 w-7 place-items-center rounded font-display text-sm font-bold", won ? "bg-lime text-black" : "bg-live/80 text-white")} aria-label={won ? "Won" : "Lost"}>{won ? "W" : "L"}</span>}
                     <CategoryBadge category={lk.categories.get(m.categoryId)} />
-                    <TeamChip team={lk.teams.get(t.teamAId ?? "")} size="sm" /> <span className="text-xs text-muted-foreground">vs</span> <TeamChip team={lk.teams.get(t.teamBId ?? "")} size="sm" />
+                    {b.tournament.mode === "OPEN"
+                      ? <span className="min-w-0 truncate text-sm">vs {lk.teams.get((mySide === "A" ? t.teamBId : t.teamAId) ?? "")?.name ?? "TBD"} <span className="text-muted-foreground">· {t.roundLabel}</span></span>
+                      : <><TeamChip team={lk.teams.get(t.teamAId ?? "")} size="sm" /> <span className="text-xs text-muted-foreground">vs</span> <TeamChip team={lk.teams.get(t.teamBId ?? "")} size="sm" /></>}
                     <span className="ml-auto font-display text-lg font-bold tnum">{m.games.filter((g) => g.winner).map((g) => `${g.a}-${g.b}`).join("  ")}</span>
                     <StatusPill status={m.status} />
                   </Link>

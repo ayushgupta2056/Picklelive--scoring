@@ -32,12 +32,12 @@ export function StandingsTable({ groupId, compact }: { groupId: string; compact?
   type Row = NonNullable<typeof g>["rows"][number];
   const groupTies = b.ties.filter((t) => t.groupId === groupId);
   const cols: [string, string, (r: Row) => React.ReactNode, (boolean | "sm")?][] = [
-    ["P", "Ties played", (r) => r.played],
+    ["P", b.tournament.mode === "OPEN" ? "Played" : "Ties played", (r) => r.played],
     ["W", "Won", (r) => r.won],
-    ["D", "Drawn", (r) => r.drawn, true],
+    ...(b.tournament.mode === "OPEN" ? [] : [["D", "Drawn", (r: Row) => r.drawn, true] as [string, string, (r: Row) => React.ReactNode, true]]),
     ["L", "Lost", (r) => r.lost],
-    ["M", "Matches won-lost", (r) => `${r.matchesWon}-${r.matchesLost}`, "sm"],
-    ["G", "Games won-lost", (r) => `${r.gamesWon}-${r.gamesLost}`, true],
+    ...(b.tournament.mode === "OPEN" ? [] : [["M", "Matches won-lost", (r: Row) => `${r.matchesWon}-${r.matchesLost}`, "sm"] as [string, string, (r: Row) => React.ReactNode, "sm"]]),
+    ["G", "Games won-lost", (r) => `${r.gamesWon}-${r.gamesLost}`, b.tournament.mode === "OPEN" ? "sm" : true],
     ["PF", "Points for", (r) => r.pointsFor, true],
     ["PA", "Points against", (r) => r.pointsAgainst, true],
     ["PD", "Point difference", (r) => <span className={cn(r.pointDiff > 0 && "text-lime-accent", r.pointDiff < 0 && "text-live")}>{r.pointDiff > 0 ? `+${r.pointDiff}` : r.pointDiff}</span>],
@@ -51,7 +51,7 @@ export function StandingsTable({ groupId, compact }: { groupId: string; compact?
           <thead className="border-b text-[11px] uppercase tracking-[0.12em] text-muted-foreground">
             <tr>
               <th scope="col" className="w-10 px-2 py-3 text-left font-semibold sm:w-12 sm:px-3">#</th>
-              <th scope="col" className="px-2 py-3 text-left font-semibold">Team</th>
+              <th scope="col" className="px-2 py-3 text-left font-semibold">{b.tournament.mode === "OPEN" ? "Entry" : "Team"}</th>
               {shown.map(([k, title, , hide]) => <th key={k} scope="col" title={title} className={cn("px-2 py-3 text-right font-semibold", hideCls(hide))}><abbr title={title} className="no-underline">{k}</abbr></th>)}
               <th scope="col" className="hidden px-3 py-3 text-left font-semibold lg:table-cell">Form</th>
               <th scope="col" className="px-3 py-3 text-right font-semibold"><abbr title="Tie points" className="no-underline">Pts</abbr></th>
@@ -103,7 +103,7 @@ export default function StandingsPage() {
   const s = b.tournament.settings;
   return (
     <div className="space-y-10">
-      <PageTitle eyebrow="Team table" title="Standings" />
+      <PageTitle eyebrow={b.tournament.mode === "OPEN" ? "Group tables" : "Team table"} title="Standings" />
       {rr.map((st) => (
         <section key={st.id} className="space-y-6" aria-labelledby={`st-${st.id}`}>
           {rr.length > 1 && <h2 id={`st-${st.id}`} className="font-display text-2xl font-bold uppercase tracking-wide">{st.name}</h2>}

@@ -40,23 +40,25 @@ export default function PlayersAdmin() {
       </PageHeader>
       <div className="mb-3 flex flex-wrap gap-2">
         <div className="relative w-64"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><Input className="h-11 pl-9" placeholder="Search" value={q} onChange={(x) => setQ(x.target.value)} aria-label="Search players" /></div>
-        <NativeSelect className="h-11 w-56" value={team} onChange={(x) => setTeam(x.target.value)} aria-label="Filter by team">
+        {t.mode !== "OPEN" && <NativeSelect className="h-11 w-56" value={team} onChange={(x) => setTeam(x.target.value)} aria-label="Filter by team">
           <option value="">All teams ({t.players.length})</option>
           {t.teams.map((tm) => <option key={tm.id} value={tm.id}>{tm.name} ({t.players.filter((p) => p.teamId === tm.id).length})</option>)}
           <option value="none">No team</option>
-        </NativeSelect>
+        </NativeSelect>}
       </div>
       {!list.length ? <EmptyState title="No players">Add players one by one or import a CSV.</EmptyState> : (
         <div className="overflow-x-auto rounded-xl border">
           <table className="w-full text-sm">
             <thead className="bg-muted/50 text-left text-xs text-muted-foreground">
-              <tr><th className="p-2">Name</th><th className="p-2">Team</th><th className="p-2">G</th><th className="p-2">DOB / age</th><th className="p-2">Group</th><th className="p-2">DUPR</th><th className="p-2">#</th><th className="p-2">Phone</th><th /></tr>
+              <tr><th className="p-2">Name</th><th className="p-2">{t.mode === "OPEN" ? "Entered in" : "Team"}</th><th className="p-2">G</th><th className="p-2">DOB / age</th><th className="p-2">Group</th><th className="p-2">DUPR</th><th className="p-2">#</th><th className="p-2">Phone</th><th /></tr>
             </thead>
             <tbody>
               {list.map((p) => (
                 <tr key={p.id} className="border-t">
                   <td className="p-2 font-semibold">{p.photoMediaId && <img src={`/api/media/${p.photoMediaId}`} alt="" className="mr-2 inline h-7 w-7 rounded-full object-cover" />}{p.name}</td>
-                  <td className="p-2"><TeamChip team={lk.teams.get(p.teamId ?? "")} size="sm" /></td>
+                  <td className="p-2">{t.mode === "OPEN"
+                    ? <span className="flex flex-wrap gap-1">{t.teams.filter((e) => e.memberIds.includes(p.id)).map((e) => <span key={e.id} className="rounded bg-muted px-1.5 py-0.5 text-xs font-bold">{t.categories.find((c) => c.id === e.categoryId)?.code}</span>)}</span>
+                    : <TeamChip team={lk.teams.get(p.teamId ?? "")} size="sm" />}</td>
                   <td className="p-2">{p.gender === "MALE" ? "M" : "F"}</td>
                   <td className="p-2 tnum">{p.dob ? `${p.dob} (${ageOn(p.dob, t.ageCutoffDate)})` : "—"}</td>
                   <td className="p-2">{ageGroupLabel(p.dob, t.ageCutoffDate)}</td>
@@ -79,7 +81,7 @@ export default function PlayersAdmin() {
           <DialogContent title={e.id ? "Edit player" : "New player"} className="max-w-xl">
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Name" className="sm:col-span-2"><Input value={e.name ?? ""} onChange={(x) => setE({ ...e, name: x.target.value })} /></Field>
-              <Field label="Team"><NativeSelect value={e.teamId ?? ""} onChange={(x) => setE({ ...e, teamId: x.target.value || null })}><option value="">No team</option>{t.teams.map((tm) => <option key={tm.id} value={tm.id}>{tm.name}</option>)}</NativeSelect></Field>
+              {t.mode !== "OPEN" && <Field label="Team"><NativeSelect value={e.teamId ?? ""} onChange={(x) => setE({ ...e, teamId: x.target.value || null })}><option value="">No team</option>{t.teams.map((tm) => <option key={tm.id} value={tm.id}>{tm.name}</option>)}</NativeSelect></Field>}
               <Field label="Gender"><NativeSelect value={e.gender} onChange={(x) => setE({ ...e, gender: x.target.value as APlayer["gender"] })}><option value="MALE">Male</option><option value="FEMALE">Female</option></NativeSelect></Field>
               <Field label="Date of birth" hint={e.dob ? `${ageOn(e.dob, t.ageCutoffDate)} on cutoff · ${ageGroupLabel(e.dob, t.ageCutoffDate)}` : "Needed for age categories"}><Input type="date" value={e.dob ?? ""} onChange={(x) => setE({ ...e, dob: x.target.value || null })} /></Field>
               <Field label="Skill / DUPR"><Input type="number" step="0.01" value={e.skill ?? ""} onChange={(x) => setE({ ...e, skill: num(x.target.value) })} /></Field>
@@ -108,17 +110,27 @@ export default function PlayersAdmin() {
 }
 
 function CsvImport({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
-  const { tid, t, refresh } = useA();
+  const { tid, t } = useA();
+  return (
+    <CsvImportDialog open={open} onOpenChange={onOpenChange} endpoint={`/api/admin/tournaments/${tid}/players/import`} noun="players" template={PLAYER_CSV_TEMPLATE} templateName="players-template.csv"
+      title="Import players from CSV" description={t.mode === "OPEN" ? "Columns: name, gender (M/F), dob (YYYY-MM-DD or DD/MM/YYYY), skill, jersey, handedness, phone, notes. Leave team_code empty." : `Columns: name, gender (M/F), dob (YYYY-MM-DD or DD/MM/YYYY), team_code (${t.teams.map((x) => x.code).join(", ") || "none yet"}), skill, jersey, handedness, phone, notes.`} />
+  );
+}
+
+export function CsvImportDialog({ open, onOpenChange, endpoint, noun, template: tplText, templateName, title, description }: {
+  open: boolean; onOpenChange: (o: boolean) => void; endpoint: string; noun: string; template: string; templateName: string; title: string; description: string;
+}) {
+  const { refresh } = useA();
   const [csv, setCsv] = useState("");
   const [rep, setRep] = useState<Report | null>(null);
   const [busy, setBusy] = useState(false);
   const run = async (dryRun: boolean) => {
     setBusy(true);
     try {
-      const r = await api.post<Report>(`/api/admin/tournaments/${tid}/players/import`, { csv, dryRun });
+      const r = await api.post<Report>(endpoint, { csv, dryRun });
       setRep(r);
       if (!dryRun) {
-        toast.success(`Imported ${r.created} players${r.invalid ? ` (${r.invalid} rows skipped)` : ""}`);
+        toast.success(`Imported ${r.created} ${noun}${r.invalid ? ` (${r.invalid} rows skipped)` : ""}`);
         await refresh();
       }
     } catch (e) {
@@ -127,12 +139,12 @@ function CsvImport({ open, onOpenChange }: { open: boolean; onOpenChange: (o: bo
       setBusy(false);
     }
   };
-  const template = `data:text/csv;charset=utf-8,${encodeURIComponent(PLAYER_CSV_TEMPLATE)}`;
+  const template = `data:text/csv;charset=utf-8,${encodeURIComponent(tplText)}`;
   return (
     <Dialog open={open} onOpenChange={(o) => { onOpenChange(o); if (!o) { setRep(null); setCsv(""); } }}>
-      <DialogContent title="Import players from CSV" className="max-w-2xl" description={`Columns: name, gender (M/F), dob (YYYY-MM-DD or DD/MM/YYYY), team_code (${t.teams.map((x) => x.code).join(", ") || "none yet"}), skill, jersey, handedness, phone, notes.`}>
+      <DialogContent title={title} className="max-w-2xl" description={description}>
         <div className="flex flex-wrap gap-2">
-          <Button asChild variant="outline" size="sm"><a href={template} download="players-template.csv"><Download /> Download template</a></Button>
+          <Button asChild variant="outline" size="sm"><a href={template} download={templateName}><Download /> Download template</a></Button>
           <label className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-lg border px-3 text-sm font-semibold hover:bg-accent">
             <FileUp className="h-4 w-4" /> Upload .csv
             <input type="file" accept=".csv,text/csv" className="sr-only" onChange={async (x) => { const f = x.target.files?.[0]; if (f) { setCsv(await f.text()); setRep(null); } }} />

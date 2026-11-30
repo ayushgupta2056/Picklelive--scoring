@@ -101,12 +101,12 @@ function Header({ b, st }: { b: RefBundle; st?: MatchState }) {
   return (
     <header className="flex items-center gap-2 border-b px-3 py-2 text-sm">
       <CategoryBadge category={b.category} />
-      <span className="truncate font-semibold">{b.category.name}</span>
+      <span className="truncate font-semibold">{b.category.name}{b.tournament.mode === "OPEN" && tie.roundLabel ? ` · ${tie.roundLabel}` : ""}</span>
       <span className="ml-auto flex shrink-0 items-center gap-2 text-muted-foreground">
         {b.match.court && <span>{b.match.court}</span>}
-        <span className="flex items-center gap-1 font-bold text-foreground tnum">
+        {b.tournament.mode !== "OPEN" && <span className="flex items-center gap-1 font-bold text-foreground tnum">
           <TeamChip team={b.teamA} size="sm" /> {tie.scoreA}–{tie.scoreB} <TeamChip team={b.teamB} size="sm" />
-        </span>
+        </span>}
       </span>
       {st && st.games.length > 0 && null}
     </header>
@@ -277,7 +277,7 @@ function Wizard({ r, b }: { r: R; b: RefBundle }) {
             {working && <Loader2 className="animate-spin" />} START MATCH
           </Button>
           <p className="mt-1 text-center text-sm text-muted-foreground" aria-live="polite">
-            {b.busy ? "Waiting for the other tie to finish" : missing.length ? `Still needed: ${missing.join(", ")}` : `${team(server!)?.name} serves first · call "${b.config.scoringType === "SIDE_OUT" && doubles ? "0-0-2" : "0-0"}"`}
+            {b.busy ? (b.tournament.mode === "OPEN" ? "Waiting for the player's other match" : "Waiting for the other tie to finish") : missing.length ? `Still needed: ${missing.join(", ")}` : `${team(server!)?.name} serves first · call "${b.config.scoringType === "SIDE_OUT" && doubles ? "0-0-2" : "0-0"}"`}
           </p>
         </div>
       </div>

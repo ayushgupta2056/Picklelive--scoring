@@ -1,4 +1,4 @@
-import { checkEntry, createEntry, entryName, importEntries } from "../services/entryService";
+import { checkEntry, createEntry, entryCode, entryName, importEntries } from "../services/entryService";
 import { Router } from "express";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
@@ -319,6 +319,7 @@ adminRouter.patch("/entries/:id", ah(async (req, res) => {
     if (chk.errors.length && !b.overrideReason?.trim()) throw new HttpError(422, "Entry not eligible", { errors: chk.errors });
     data.memberIds = b.playerIds;
     data.name = entryName(chk.players);
+    data.code = (await prisma.team.findFirst({ where: { tournamentId: cur.tournamentId, code: entryCode(chk.players), id: { not: id } } })) ? `${entryCode(chk.players)}${Date.now() % 100}` : entryCode(chk.players);
   }
   const e = await prisma.team.update({ where: { id }, data });
   changed(cur.tournamentId, "teams");

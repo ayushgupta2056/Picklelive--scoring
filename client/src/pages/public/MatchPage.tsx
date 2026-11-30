@@ -84,8 +84,8 @@ export default function MatchPage() {
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center gap-2">
-        <Link to={`${base}/tie/${tie.id}`} className="inline-flex min-h-11 items-center gap-1.5 rounded-lg pr-2 text-sm font-semibold text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-          <ArrowLeft className="h-4 w-4" /> {team("A")?.code} {tie.scoreA}–{tie.scoreB} {team("B")?.code}
+        <Link to={b.tournament.mode === "OPEN" ? base : `${base}/tie/${tie.id}`} className="inline-flex min-h-11 items-center gap-1.5 rounded-lg pr-2 text-sm font-semibold text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <ArrowLeft className="h-4 w-4" /> {b.tournament.mode === "OPEN" ? `${tie.roundLabel ?? "Back"}` : `${team("A")?.code} ${tie.scoreA}–${tie.scoreB} ${team("B")?.code}`}
         </Link>
         <span className="ml-auto"><ShareButton path={`${base}/match/${m.id}`} title={`${team("A")?.code} vs ${team("B")?.code} ${cat?.code}`} /></span>
       </div>

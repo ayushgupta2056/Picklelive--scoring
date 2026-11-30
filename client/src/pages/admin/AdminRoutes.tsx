@@ -3,7 +3,7 @@ import { Link, NavLink, Navigate, Route, Routes, useNavigate, useParams } from "
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
-  CalendarRange, ChevronLeft, ExternalLink, FileClock, Gauge, LayoutGrid, ListChecks, LogOut, Menu, Monitor, Moon, Settings, Shapes, Sun, Trophy, Users, UserRound, Plus,
+  CalendarRange, ChevronLeft, ClipboardList, ExternalLink, FileClock, Gauge, LayoutGrid, ListChecks, LogOut, Menu, Monitor, Moon, Settings, Shapes, Sun, Trophy, Users, UserRound, Plus,
 } from "lucide-react";
 import { api, errorMessage } from "@/lib/api";
 import { useTheme } from "@/hooks/useTheme";
@@ -25,6 +25,7 @@ const CategoriesPage = lazy(() => import("./CategoriesPage"));
 const FormatsPage = lazy(() => import("./FormatsPage"));
 const TeamsAdmin = lazy(() => import("./TeamsAdmin"));
 const PlayersAdmin = lazy(() => import("./PlayersAdmin"));
+const EntriesAdmin = lazy(() => import("./EntriesAdmin"));
 const StagesPage = lazy(() => import("./StagesPage"));
 const SchedulePage = lazy(() => import("./ScheduleBoard"));
 const DisplayPage = lazy(() => import("./DisplayPage"));
@@ -85,7 +86,7 @@ function logout(qc: ReturnType<typeof useQueryClient>) {
   return api.post("/api/auth/logout").then(() => qc.invalidateQueries({ queryKey: ["me"] }));
 }
 
-interface TRow { id: string; name: string; slug: string; venue: string | null; startDate: string | null; teams: number; ties: number }
+interface TRow { id: string; mode: "TEAM" | "OPEN"; name: string; slug: string; venue: string | null; startDate: string | null; teams: number; ties: number }
 
 function TournamentList() {
   const qc = useQueryClient();
@@ -94,7 +95,7 @@ function TournamentList() {
   const [open, setOpen] = useState(false);
   const [slugTouched, setSlugTouched] = useState(false);
   const today = new Date().toISOString().slice(0, 10);
-  const [f, setF] = useState({ name: "", slug: "", venue: "", startDate: today, endDate: today, ageCutoffDate: `${today.slice(0, 4)}-01-01`, timezone: "Asia/Kolkata", withPresets: true });
+  const [f, setF] = useState({ name: "", slug: "", venue: "", startDate: today, endDate: today, ageCutoffDate: `${today.slice(0, 4)}-01-01`, timezone: "Asia/Kolkata", withPresets: true, mode: "TEAM" as "TEAM" | "OPEN" });
   return (
     <div className="container max-w-4xl py-6">
       <header className="mb-6 flex items-center justify-between">
@@ -113,7 +114,7 @@ function TournamentList() {
             <Card className="flex items-center justify-between gap-4 p-4 hover:border-lime">
               <div>
                 <div className="font-bold">{t.name}</div>
-                <div className="text-sm text-muted-foreground">/t/{t.slug} · {t.teams} teams · {t.ties} ties</div>
+                <div className="text-sm text-muted-foreground"><span className="mr-1 rounded bg-muted px-1.5 py-0.5 text-[11px] font-bold uppercase">{t.mode === "OPEN" ? "Open" : "Team"}</span> /t/{t.slug} · {t.teams} {t.mode === "OPEN" ? "entries" : "teams"} · {t.ties} {t.mode === "OPEN" ? "matches" : "ties"}</div>
               </div>
               <ChevronLeft className="h-5 w-5 rotate-180 text-muted-foreground" />
             </Card>
@@ -132,6 +133,17 @@ function TournamentList() {
               toast.error(errorMessage(err));
             }
           }}>
+            <fieldset className="grid gap-2">
+              <legend className="mb-1 text-sm font-semibold">Tournament type</legend>
+              <div className="grid grid-cols-2 gap-2">
+                {([["TEAM", "Team vs team", "Teams play ties made of several category matches."], ["OPEN", "Open (categories)", "Players or pairs enter categories like MD, WD, XD, U18."]] as const).map(([v, l, d]) => (
+                  <button key={v} type="button" data-testid={`mode-${v}`} aria-pressed={f.mode === v} onClick={() => setF({ ...f, mode: v })}
+                    className={cn("rounded-xl border-2 p-3 text-left", f.mode === v ? "border-lime bg-lime/10" : "hover:bg-accent")}>
+                    <div className="font-bold">{l}</div><div className="text-xs text-muted-foreground">{d}</div>
+                  </button>
+                ))}
+              </div>
+            </fieldset>
             <Field label="Name"><Input value={f.name} required onChange={(e) => setF({ ...f, name: e.target.value, slug: slugTouched ? f.slug : e.target.value.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") })} /></Field>
             <Field label="URL slug" hint="Public page: /t/your-slug"><Input value={f.slug} required pattern="[a-z0-9][a-z0-9-]+" onChange={(e) => { setSlugTouched(true); setF({ ...f, slug: e.target.value.toLowerCase() }); }} /></Field>
             <Field label="Venue"><Input value={f.venue} onChange={(e) => setF({ ...f, venue: e.target.value })} /></Field>
@@ -153,9 +165,10 @@ function TournamentList() {
 const NAV = [
   { to: "", label: "Dashboard", icon: Gauge, end: true },
   { to: "categories", label: "Categories", icon: Shapes },
-  { to: "formats", label: "Tie formats", icon: ListChecks },
-  { to: "teams", label: "Teams", icon: Users },
+  { to: "formats", label: "Tie formats", icon: ListChecks, mode: "TEAM" },
+  { to: "teams", label: "Teams", icon: Users, mode: "TEAM" },
   { to: "players", label: "Players", icon: UserRound },
+  { to: "entries", label: "Entries", icon: ClipboardList, mode: "OPEN" },
   { to: "stages", label: "Stages", icon: LayoutGrid },
   { to: "schedule", label: "Schedule", icon: CalendarRange },
   { to: "display", label: "Big display", icon: Monitor },
@@ -177,7 +190,7 @@ function TournamentShell({ bare, children }: { bare?: boolean; children?: React.
 
   const nav = (
     <nav className="grid gap-1 p-2" aria-label="Admin">
-      {NAV.map((n) => (
+      {NAV.filter((n) => !n.mode || n.mode === t.data.mode).map((n) => (
         <NavLink key={n.label} to={`/admin/t/${tid}${n.to ? `/${n.to}` : ""}`} end={n.end} onClick={() => setMobile(false)} title={n.label}
           className={({ isActive }) => cn("flex h-11 items-center gap-3 rounded-lg px-3 text-sm font-semibold", isActive ? "bg-lime/15 text-lime-accent" : "text-muted-foreground hover:bg-accent hover:text-foreground", collapsed && "lg:justify-center lg:px-0")}>
           <n.icon className="h-5 w-5 shrink-0" /> <span className={cn(collapsed && "lg:sr-only")}>{n.label}</span>
@@ -214,6 +227,7 @@ function TournamentShell({ bare, children }: { bare?: boolean; children?: React.
                 <Route path="formats" element={<FormatsPage />} />
                 <Route path="teams" element={<TeamsAdmin />} />
                 <Route path="players" element={<PlayersAdmin />} />
+                <Route path="entries" element={<EntriesAdmin />} />
                 <Route path="stages" element={<StagesPage />} />
                 <Route path="schedule" element={<SchedulePage />} />
                 <Route path="display" element={<DisplayPage />} />

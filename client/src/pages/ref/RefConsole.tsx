@@ -12,7 +12,7 @@ import { Logo } from "@/components/Logo";
 import { useBundle, useLookups } from "@/hooks/useBundle";
 import { api, errorMessage } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import type { MatchSummary, TieSummary } from "@shared/api";
+import type { MatchSummary, TieSummary, TournamentBundle } from "@shared/api";
 import { busyConflicts, busyMessage } from "@shared/tie/teamBusy";
 
 interface Me { admin: boolean; referee: boolean; refUsername?: string; email?: string }
@@ -109,6 +109,26 @@ function Chooser({ who, isRef }: { who: string; isRef: boolean }) {
   if (!b) return <div className="grid min-h-dvh place-items-center"><Loader2 className="h-8 w-8 animate-spin" /></div>;
   const team = (id: string | null | undefined) => lk.teams.get(id ?? "");
   const resuming = match && (match.status === "LIVE" || match.status === "PAUSED");
+  const tournamentPicker = (list.data?.length ?? 0) > 1 && (
+    <Field label="Tournament">
+      <NativeSelect value={tid} onChange={(e) => { setChosenT(e.target.value); setTeamA(""); setTeamB(""); setCourt(""); }} className="h-14 text-base" data-testid="ref-tournament">
+        {list.data!.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+      </NativeSelect>
+    </Field>
+  );
+  const header = (
+    <header className="sticky top-0 z-20 flex items-center gap-3 border-b bg-background/90 px-4 py-3 backdrop-blur">
+      <Whistle className="h-6 w-6 text-lime-accent" />
+      <div className="min-w-0 flex-1">
+        <div className="font-display text-xl font-bold uppercase leading-none tracking-wide">Referee</div>
+        <div className="truncate text-xs text-muted-foreground">{b.tournament.name} · signed in as {who}</div>
+      </div>
+      {isRef && (
+        <Button variant="ghost" size="icon" aria-label="Sign out" onClick={async () => { await api.post("/api/auth/ref-logout"); qc.invalidateQueries({ queryKey: ["me"] }); }}><LogOut /></Button>
+      )}
+    </header>
+  );
+  if (b.tournament.mode === "OPEN") return <OpenChooser key={b.tournament.id} b={b} lk={lk} header={header} picker={tournamentPicker} />;
 
   const go = async () => {
     if (!match) return;
@@ -125,25 +145,10 @@ function Chooser({ who, isRef }: { who: string; isRef: boolean }) {
 
   return (
     <div className="mx-auto min-h-dvh max-w-xl pb-32">
-      <header className="sticky top-0 z-20 flex items-center gap-3 border-b bg-background/90 px-4 py-3 backdrop-blur">
-        <Whistle className="h-6 w-6 text-lime-accent" />
-        <div className="min-w-0 flex-1">
-          <div className="font-display text-xl font-bold uppercase leading-none tracking-wide">Referee</div>
-          <div className="truncate text-xs text-muted-foreground">{b.tournament.name} · signed in as {who}</div>
-        </div>
-        {isRef && (
-          <Button variant="ghost" size="icon" aria-label="Sign out" onClick={async () => { await api.post("/api/auth/ref-logout"); qc.invalidateQueries({ queryKey: ["me"] }); }}><LogOut /></Button>
-        )}
-      </header>
+      {header}
 
       <div className="space-y-6 p-4">
-        {(list.data?.length ?? 0) > 1 && (
-          <Field label="Tournament">
-            <NativeSelect value={tid} onChange={(e) => { setChosenT(e.target.value); setTeamA(""); setTeamB(""); setCourt(""); }} className="h-14 text-base">
-              {list.data!.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-            </NativeSelect>
-          </Field>
-        )}
+        {tournamentPicker}
 
         <Step n={1} title="Which two teams are playing?">
           <div className="grid gap-2">
@@ -251,5 +256,124 @@ function MatchOption({ m, selected, onSelect, lk }: { m: MatchSummary; selected:
       </span>
       <StatusPill status={m.status} />
     </button>
+  );
+}
+
+/**
+ * OPEN tournaments: no teams. The referee picks the court, then the category, then the match (players are
+ * fixed per entry, so there is nothing to choose there), then serve and START on the next screen.
+ */
+function OpenChooser({ b, lk, header, picker }: { b: TournamentBundle; lk: ReturnType<typeof useLookups>; header: React.ReactNode; picker: React.ReactNode }) {
+  const nav = useNavigate();
+  const [court, setCourt] = useState("");
+  const [catId, setCatId] = useState("");
+  const [matchId, setMatchId] = useState<string | null>(null);
+  const [q, setQ] = useState("");
+  const [working, setWorking] = useState(false);
+  const rows = useMemo(() => b.ties.filter((t) => t.teamAId && t.teamBId && t.matches[0]).map((t) => ({ t, m: t.matches[0] })), [b.ties]);
+  // a player can't be on two courts at once
+  const onCourt = useMemo(() => {
+    const map = new Map<string, MatchSummary>();
+    for (const { m } of rows) if (m.status === "LIVE" || m.status === "PAUSED") for (const id of [...(m.lineupA ?? []), ...(m.lineupB ?? [])]) map.set(id, m);
+    return map;
+  }, [rows]);
+  const busyFor = (m: MatchSummary) => {
+    if (m.status === "LIVE" || m.status === "PAUSED") return null;
+    const clash = [...(m.lineupA ?? []), ...(m.lineupB ?? [])].filter((id) => onCourt.has(id) && onCourt.get(id)!.id !== m.id);
+    if (!clash.length) return null;
+    const other = onCourt.get(clash[0])!;
+    return `${clash.map((id) => lk.players.get(id)?.name).join(" & ")} ${clash.length > 1 ? "are" : "is"} still playing ${lk.categories.get(other.categoryId)?.code}${other.court ? ` on ${other.court}` : ""}`;
+  };
+  const cats = b.categories.filter((c) => rows.some(({ m }) => m.categoryId === c.id));
+  const needle = q.trim().toLowerCase();
+  const rank = (m: MatchSummary) => (m.status === "LIVE" || m.status === "PAUSED" ? 0 : m.court === court ? 1 : 2);
+  const options = rows
+    .filter(({ m }) => m.categoryId === catId && !DONE.includes(m.status))
+    .filter(({ t }) => !needle || [t.teamAId, t.teamBId].some((id) => lk.teams.get(id ?? "")?.name.toLowerCase().includes(needle)))
+    .sort((x, y) => rank(x.m) - rank(y.m) || (x.m.scheduledAt ?? "9").localeCompare(y.m.scheduledAt ?? "9"));
+  const chosen = rows.find(({ m }) => m.id === matchId);
+  const chosenBusy = chosen ? busyFor(chosen.m) : null;
+  const resuming = chosen && (chosen.m.status === "LIVE" || chosen.m.status === "PAUSED");
+  const go = async () => {
+    if (!chosen) return;
+    setWorking(true);
+    try {
+      if (court && court !== chosen.m.court) await api.put(`/api/ref/${chosen.m.id}/court`, { court });
+      nav(`/ref/${chosen.m.id}`);
+    } catch (e) {
+      toast.error(errorMessage(e));
+    } finally {
+      setWorking(false);
+    }
+  };
+  return (
+    <div className="mx-auto min-h-dvh max-w-xl pb-36">
+      {header}
+      <div className="space-y-6 p-4">
+        {picker}
+        <Step n={1} title="Which court are you on?">
+          <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Court">
+            {b.tournament.courtNames.map((c) => (
+              <button key={c} type="button" role="radio" aria-checked={court === c} onClick={() => { setCourt(c); setMatchId(null); }} data-testid={`ref-court-${c.replace(/\s+/g, "-")}`}
+                className={cn("h-14 rounded-xl border-2 font-display text-lg font-bold uppercase", court === c ? "border-lime bg-lime/15" : "hover:bg-accent")}>{c}</button>
+            ))}
+          </div>
+        </Step>
+        {court && (
+          <Step n={2} title="Which category?">
+            <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Category">
+              {cats.map((c) => {
+                const left = rows.filter(({ m }) => m.categoryId === c.id && !DONE.includes(m.status)).length;
+                return (
+                  <button key={c.id} type="button" role="radio" aria-checked={catId === c.id} onClick={() => { setCatId(c.id); setMatchId(null); setQ(""); }} data-testid={`ref-cat-${c.code}`}
+                    className={cn("flex min-h-16 items-center gap-2 rounded-xl border-2 p-3 text-left", catId === c.id ? "border-lime bg-lime/10" : "hover:bg-accent")}>
+                    <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: c.color }} aria-hidden />
+                    <span className="min-w-0 flex-1"><span className="block truncate font-semibold">{c.name}</span><span className="text-xs text-muted-foreground">{left} to play</span></span>
+                  </button>
+                );
+              })}
+            </div>
+          </Step>
+        )}
+        {court && catId && (
+          <Step n={3} title="Which match?">
+            <Input placeholder="Type a player's name…" value={q} onChange={(e) => setQ(e.target.value)} className="mb-2 h-12 text-base" aria-label="Search matches by player" />
+            <div className="grid gap-2" role="listbox" aria-label="Matches">
+              {options.length === 0 && <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">No matches waiting in this category{needle ? ` for “${q}”` : ""}.</p>}
+              {options.map(({ t, m }) => {
+                const busy = busyFor(m);
+                const live = m.status === "LIVE" || m.status === "PAUSED";
+                return (
+                  <button key={m.id} type="button" role="option" aria-selected={m.id === matchId} onClick={() => setMatchId(m.id)} data-testid="ref-open-match"
+                    className={cn("grid gap-1 rounded-xl border-2 p-3 text-left", m.id === matchId ? "border-lime bg-lime/10" : "hover:bg-accent", busy && "opacity-70")}>
+                    <span className="flex items-center gap-2 text-xs text-muted-foreground">
+                      <span className="font-semibold">{t.roundLabel}</span>
+                      {m.court && <span>· {m.court}</span>}
+                      <span className="ml-auto"><StatusPill status={m.status} /></span>
+                    </span>
+                    <span className="font-semibold leading-snug">{lk.teams.get(t.teamAId ?? "")?.name}</span>
+                    <span className="text-xs font-bold text-muted-foreground">VS</span>
+                    <span className="font-semibold leading-snug">{lk.teams.get(t.teamBId ?? "")?.name}</span>
+                    {live && m.live && <span className="score-display text-xl">{m.live.score.a}–{m.live.score.b}</span>}
+                    {busy && <span className="text-xs font-semibold text-amber-600 dark:text-amber-300">{busy}</span>}
+                  </button>
+                );
+              })}
+            </div>
+          </Step>
+        )}
+      </div>
+      {chosen && (
+        <div className="fixed inset-x-0 bottom-0 z-20 border-t bg-background/95 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur">
+          <div className="mx-auto max-w-xl">
+            <Button size="lg" className="h-16 w-full text-lg font-black" disabled={working || (!!chosenBusy && !resuming)} onClick={go} data-testid="ref-continue">
+              {working && <Loader2 className="animate-spin" />}
+              {resuming ? "Resume scoring" : "Next: serve & start"} <ChevronRight />
+            </Button>
+            {chosenBusy && !resuming && <p className="mt-1 text-center text-xs text-amber-500" data-testid="busy-warning">{chosenBusy}. Finish that match first.</p>}
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
