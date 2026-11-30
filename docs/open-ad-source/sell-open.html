@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>PickleLive — open tournament ad</title>
+<style>
+@font-face { font-family: "Barlow Condensed"; font-weight: 700; src: url(/assets/barlow-condensed-latin-700-normal-B9NQhHK3.woff2) format("woff2"); }
+@font-face { font-family: "Barlow Condensed"; font-weight: 800; src: url(/assets/barlow-condensed-latin-800-normal-jAD-BpyZ.woff2) format("woff2"); }
+@font-face { font-family: "Inter"; font-weight: 100 900; src: url(/assets/inter-latin-wght-normal-C2S99t-D.woff2) format("woff2"); }
+:root { --lime: #C6FF00; --live: #FF3B5C; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1920px; height: 1080px; overflow: hidden; background: #040406; color: #fff; font-family: Inter, system-ui, sans-serif; }
+.scene { position: absolute; inset: 0; opacity: 0; transform: scale(1.035); transition: opacity .7s cubic-bezier(.16,1,.3,1), transform 1.4s cubic-bezier(.16,1,.3,1); pointer-events: none; }
+.scene.on { opacity: 1; transform: scale(1); pointer-events: auto; }
+.bg { position: absolute; inset: 0; background:
+  radial-gradient(1200px 600px at 18% 8%, rgba(198,255,0,.10), transparent 60%),
+  radial-gradient(900px 700px at 88% 92%, rgba(255,59,92,.10), transparent 60%),
+  radial-gradient(1400px 900px at 50% 120%, rgba(59,130,246,.12), transparent 60%), #050507; }
+.grid { position: absolute; inset: 0; background-image: linear-gradient(rgba(255,255,255,.035) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.035) 1px, transparent 1px); background-size: 80px 80px; mask-image: radial-gradient(ellipse at center, #000 30%, transparent 75%); }
+.kicker { position: absolute; left: 96px; top: 76px; display: flex; align-items: center; gap: 16px; }
+.kicker .dot { width: 14px; height: 14px; border-radius: 50%; background: var(--lime); box-shadow: 0 0 24px var(--lime); }
+.kicker span { font-family: "Barlow Condensed"; font-weight: 700; font-size: 32px; letter-spacing: .22em; text-transform: uppercase; color: rgba(255,255,255,.82); }
+.kicker b { color: var(--lime); font-weight: 800; }
+.frame { position: absolute; overflow: hidden; background: #000; }
+.frame iframe { border: 0; transform-origin: 0 0; position: absolute; left: 0; top: 0; background: #050507; }
+.tv { border-radius: 14px; box-shadow: 0 0 0 14px #0c0c0f, 0 0 0 16px #222, 0 60px 120px -20px rgba(0,0,0,.9), 0 0 140px -30px rgba(198,255,0,.35); }
+.venue { position: absolute; inset: 0; background: linear-gradient(180deg, #07070a 0%, #0c0e14 62%, #101521 100%); }
+.venue::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 150px; background: repeating-linear-gradient(90deg, rgba(255,255,255,.05) 0 2px, transparent 2px 160px), linear-gradient(180deg, #13203a, #0a1222); opacity: .9; }
+.light { position: absolute; width: 380px; height: 380px; border-radius: 50%; filter: blur(70px); opacity: .35; }
+.phone { border-radius: 54px; box-shadow: 0 0 0 12px #0d0d10, 0 0 0 14px #2a2a30, 0 50px 100px -20px rgba(0,0,0,.95); }
+.phone::after { content: ""; position: absolute; top: 12px; left: 50%; width: 120px; height: 32px; margin-left: -60px; border-radius: 20px; background: #000; z-index: 5; }
+.laptop { border-radius: 14px 14px 0 0; box-shadow: 0 0 0 14px #0d0d10, 0 0 0 16px #2a2a30; }
+.laptop-base { position: absolute; height: 26px; border-radius: 0 0 26px 26px; background: linear-gradient(#2c2c33, #141418); box-shadow: 0 30px 60px -10px rgba(0,0,0,.9); }
+.chip { position: absolute; padding: 14px 24px; border-radius: 999px; background: rgba(10,10,14,.88); box-shadow: inset 0 0 0 1px rgba(255,255,255,.12), 0 20px 40px -10px rgba(0,0,0,.8); font-family: "Barlow Condensed"; font-weight: 700; font-size: 30px; letter-spacing: .1em; text-transform: uppercase; display: flex; align-items: center; gap: 12px; opacity: 0; transform: translateY(14px); transition: all .5s cubic-bezier(.16,1,.3,1); }
+.chip.on { opacity: 1; transform: none; }
+.chip .ok { color: var(--lime); font-weight: 800; }
+.chip .p { width: 12px; height: 12px; border-radius: 50%; background: var(--live); box-shadow: 0 0 14px var(--live); animation: pulse 1.2s infinite; }
+@keyframes pulse { 50% { opacity: .35; } }
+.slide { opacity: 0; transform: translateX(120px); transition: all .8s cubic-bezier(.16,1,.3,1); }
+.slide.on { opacity: 1; transform: none; }
+/* captions */
+#cap { position: absolute; left: 50%; bottom: 58px; transform: translateX(-50%); max-width: 1560px; padding: 18px 36px; border-radius: 18px; background: rgba(0,0,0,.74); backdrop-filter: blur(10px); box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); font-size: 42px; font-weight: 700; line-height: 1.2; text-align: center; opacity: 0; transition: opacity .2s; z-index: 50; }
+#cap.on { opacity: 1; }
+#cap em { font-style: normal; color: var(--lime); }
+/* pain scene */
+.paper { position: absolute; left: 300px; top: 170px; width: 620px; height: 720px; background: #f3ecd8; border-radius: 6px; transform: rotate(-6deg); box-shadow: 0 40px 80px -20px rgba(0,0,0,.9); color: #2b2b2b; padding: 40px; font-family: "Barlow Condensed"; }
+.paper h3 { font-size: 46px; letter-spacing: .06em; border-bottom: 3px solid #2b2b2b; padding-bottom: 8px; }
+.paper .row { display: grid; grid-template-columns: 1fr 70px 70px; border-bottom: 2px solid rgba(0,0,0,.25); font-size: 38px; padding: 10px 0; }
+.paper .x { color: #c0392b; text-decoration: line-through; }
+.scrawl { position: absolute; font-family: "Barlow Condensed"; font-size: 44px; color: #c0392b; transform: rotate(-12deg); }
+.chat { position: absolute; right: 260px; top: 150px; width: 640px; display: flex; flex-direction: column; gap: 18px; }
+.bub { align-self: flex-start; max-width: 520px; padding: 18px 24px; border-radius: 22px 22px 22px 6px; background: #1f2c33; font-size: 34px; font-weight: 500; box-shadow: 0 16px 30px -10px rgba(0,0,0,.8); opacity: 0; transform: translateY(20px) scale(.96); transition: all .35s cubic-bezier(.16,1,.3,1); }
+.bub.me { align-self: flex-end; background: #005c4b; border-radius: 22px 22px 6px 22px; }
+.bub.on { opacity: 1; transform: none; }
+.bub small { display: block; font-size: 22px; color: #7fd1c0; font-weight: 700; margin-bottom: 4px; }
+.badge { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%) scale(.6) rotate(-8deg); padding: 18px 44px; border: 8px solid var(--live); color: var(--live); font-family: "Barlow Condensed"; font-weight: 800; font-size: 110px; letter-spacing: .06em; border-radius: 18px; opacity: 0; transition: all .35s cubic-bezier(.34,1.56,.64,1); background: rgba(5,5,7,.6); }
+.badge.on { opacity: 1; transform: translate(-50%,-50%) scale(1) rotate(-8deg); }
+/* logo / outro */
+.center { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; }
+.line { opacity: 0; transform: translateY(30px); transition: all .7s cubic-bezier(.16,1,.3,1); }
+.line.on { opacity: 1; transform: none; }
+.logo { display: inline-flex; align-items: center; gap: 30px; }
+.ball { width: 150px; height: 150px; border-radius: 50%; background: var(--lime); position: relative; box-shadow: 0 0 90px rgba(198,255,0,.55); }
+.ball i { position: absolute; width: 22px; height: 22px; border-radius: 50%; background: #0A0A0B; }
+.word { font-family: "Barlow Condensed"; font-weight: 800; font-size: 190px; letter-spacing: -.01em; }
+.word b { color: var(--lime); }
+.tag { margin-top: 26px; font-size: 48px; color: rgba(255,255,255,.88); font-weight: 600; }
+.tag b { color: var(--lime); }
+.cta { margin-top: 44px; display: inline-block; padding: 22px 46px; border-radius: 999px; background: var(--lime); color: #000; font-family: "Barlow Condensed"; font-weight: 800; font-size: 50px; letter-spacing: .04em; text-transform: uppercase; box-shadow: 0 0 60px -10px rgba(198,255,0,.7); }
+.url { margin-top: 22px; font-size: 32px; color: rgba(255,255,255,.72); letter-spacing: .02em; }
+.pills { margin-top: 34px; display: flex; gap: 14px; justify-content: center; }
+.pills span { padding: 10px 20px; border-radius: 999px; background: rgba(255,255,255,.06); box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); font-size: 26px; font-weight: 600; color: rgba(255,255,255,.85); }
+.sponsor { position: absolute; display: flex; align-items: center; justify-content: center; gap: 14px; white-space: nowrap; height: 56px; border-radius: 12px; background: linear-gradient(90deg, rgba(255,255,255,.06), rgba(255,255,255,.12), rgba(255,255,255,.06)); box-shadow: inset 0 0 0 1px rgba(255,255,255,.14); font-family: "Barlow Condensed"; font-weight: 800; font-size: 26px; letter-spacing: .12em; color: rgba(255,255,255,.85); text-transform: uppercase; }
+.sponsor i { font-style: normal; color: var(--lime); }
+.board { position:absolute; left:150px; top:150px; width:1000px; height:700px; border-radius:14px; background:#f4f6f5; box-shadow: 0 0 0 16px #8a8f96, 0 50px 100px -20px rgba(0,0,0,.9); transform: rotate(-3deg); padding:34px 40px; color:#1d3b8a; font-family:"Barlow Condensed"; }
+.board h3 { font-size:52px; letter-spacing:.05em; color:#111; border-bottom:4px solid #111; padding-bottom:6px; margin-bottom:14px; }
+.board .cols { display:grid; grid-template-columns: repeat(5,1fr); gap:18px; }
+.board .col b { display:block; font-size:40px; color:#c0392b; margin-bottom:8px; }
+.board .col div { font-size:30px; line-height:1.3; }
+.board .col .x { text-decoration: line-through; color:#777; }
+.mk { position:absolute; font-family:"Barlow Condensed"; font-size:46px; color:#c0392b; transform: rotate(-10deg); }
+.chat2 { position:absolute; right:110px; top:170px; width:560px; display:flex; flex-direction:column; gap:16px; }
+.cats { margin-top:44px; display:flex; gap:18px; justify-content:center; }
+.cats span { padding:16px 30px; border-radius:999px; font-family:"Barlow Condensed"; font-weight:800; font-size:44px; letter-spacing:.06em; text-transform:uppercase; opacity:0; transform: translateY(20px) scale(.9); transition: all .45s cubic-bezier(.34,1.56,.64,1); }
+.cats span.on { opacity:1; transform:none; }
+</style>
+</head>
+<body>
+<div class="bg"></div><div class="grid"></div>
+
+<section class="scene" id="s-pain">
+  <div class="board">
+    <h3>CITY OPEN · DRAW (DON'T ERASE!!)</h3>
+    <div class="cols">
+      <div class="col"><b>MD</b><div>Sharma/Iyer</div><div class="x">Rao/Gupta</div><div>Mehta/Reddy?</div><div>Joshi/Menon</div><div>Bhat/Pillai</div></div>
+      <div class="col"><b>WD</b><div>Rao/Menon</div><div>Nair/Kapoor</div><div class="x">Das/Joshi</div><div>Singh/Gupta</div><div>BYE?</div></div>
+      <div class="col"><b>XD</b><div>Rao/Nair</div><div>Das/Reddy</div><div>Iyer/Rao??</div><div class="x">Nair/Singh</div></div>
+      <div class="col"><b>U18</b><div>TBC</div><div>TBC</div><div>call coach</div></div>
+      <div class="col"><b>OS</b><div>Sharma</div><div>Mehta 11-9?</div><div>Kapoor</div><div class="x">Bhat</div></div>
+    </div>
+    <div class="mk" style="left:560px;top:520px">Court 3 = MD or XD??</div>
+  </div>
+  <div class="chat2">
+    <div class="bub" id="b1"><small>Player</small>Am I on court 2 or 5?</div>
+    <div class="bub" id="b2"><small>Parent</small>When does U18 start??</div>
+    <div class="bub me" id="b3">Checking the whiteboard…</div>
+    <div class="bub" id="b4"><small>Player</small>I'm in MD AND mixed at 10:30 😬</div>
+  </div>
+  <div class="badge" id="pain-x">SOUND FAMILIAR?</div>
+</section>
+
+<section class="scene" id="s-meet">
+  <div class="center"><div>
+    <div class="logo line" id="m1"><div class="ball"><i style="left:38px;top:36px"></i><i style="left:90px;top:36px"></i><i style="left:64px;top:64px"></i><i style="left:38px;top:92px"></i><i style="left:90px;top:92px"></i></div><div class="word">Pickle<b>Live</b></div></div>
+    <div class="tag line" id="m2">Built for <b>open pickleball tournaments</b></div>
+    <div class="cats">
+      <span id="k1" style="background:#C6FF00;color:#000">Singles</span>
+      <span id="k2" style="background:#3B82F6">Doubles</span>
+      <span id="k3" style="background:#A855F7">Mixed</span>
+      <span id="k4" style="background:#06B6D4">Juniors</span>
+    </div>
+  </div></div>
+</section>
+
+<section class="scene" id="s-entries">
+  <div class="frame laptop" style="left:260px;top:150px;width:1400px;height:787.5px"><iframe id="f-entries" width="1600" height="900" style="transform:scale(.875)"></iframe></div>
+  <div class="laptop-base" style="left:190px;top:937px;width:1540px"></div>
+  <div class="kicker"><div class="dot"></div><span><b>Entries</b> · every category in minutes</span></div>
+  <div class="chip" id="c-e1" style="right:70px;top:250px"><span class="ok">✓</span> Age checked</div>
+  <div class="chip" id="c-e2" style="right:70px;top:340px"><span class="ok">✓</span> Gender checked</div>
+</section>
+
+<section class="scene" id="s-draws">
+  <div class="frame laptop" style="left:260px;top:150px;width:1400px;height:787.5px"><iframe id="f-draws" width="1600" height="900" style="transform:scale(.875)"></iframe></div>
+  <div class="laptop-base" style="left:190px;top:937px;width:1540px"></div>
+  <div class="kicker"><div class="dot"></div><span><b>Groups · knockouts · byes</b></span></div>
+  <div class="chip" id="c-d1" style="right:70px;top:250px"><span class="ok">⚡</span> One click</div>
+</section>
+
+<section class="scene" id="s-ref">
+  <div class="frame phone" style="left:380px;top:110px;width:390px;height:845px"><iframe id="f-con" width="412" height="892" style="transform:scale(.9466)"></iframe></div>
+  <div class="frame phone slide" id="ph2" style="left:1150px;top:110px;width:390px;height:845px"><iframe id="f-score" width="412" height="892" style="transform:scale(.9466)"></iframe></div>
+  <div class="kicker"><div class="dot"></div><span><b>Referees</b> · court → category → match</span></div>
+  <div class="chip" id="c-r1" style="left:830px;top:880px"><span class="ok">●</span> One tap per rally</div>
+  <div class="chip" id="c-r2" style="left:1580px;top:420px"><span class="ok">✓</span> Auto score call</div>
+</section>
+
+<section class="scene" id="s-tv">
+  <div class="venue"></div>
+  <div class="light" style="left:120px;top:120px;background:#C6FF00"></div>
+  <div class="light" style="right:120px;top:200px;background:#3B82F6"></div>
+  <div class="frame tv" style="left:240px;top:120px;width:1440px;height:810px"><iframe id="f-tv" width="1920" height="1080" style="transform:scale(.75)"></iframe></div>
+  <div class="kicker"><div class="dot"></div><span><b>Every court</b> · live on the big screen</span></div>
+</section>
+
+<section class="scene" id="s-fan">
+  <div class="frame phone" style="left:300px;top:120px;width:360px;height:779px"><iframe id="f-fan1" width="390" height="844" style="transform:scale(.9231)"></iframe></div>
+  <div class="frame phone slide" id="fan2" style="left:780px;top:120px;width:360px;height:779px"><iframe id="f-fan2" width="390" height="844" style="transform:scale(.9231)"></iframe></div>
+  <div class="frame phone slide" id="fan3" style="left:1260px;top:120px;width:360px;height:779px"><iframe id="f-fan3" width="390" height="844" style="transform:scale(.9231)"></iframe></div>
+  <div class="kicker"><div class="dot"></div><span><b>Fans</b> · every point, every phone</span></div>
+  <div class="chip" id="c-f1" style="left:740px;top:930px"><span class="p"></span> One link · No app</div>
+</section>
+
+<section class="scene" id="s-rules">
+  <div class="frame phone" style="left:765px;top:80px;width:390px;height:780px"><iframe id="f-rule" width="412" height="824" style="transform:scale(.9466)"></iframe></div>
+  <div class="kicker"><div class="dot"></div><span><b>Smart scheduling</b></span></div>
+  <div class="chip" id="c-u1" style="left:150px;top:440px"><span class="ok">✓</span> Plays two categories</div>
+  <div class="chip" id="c-u2" style="right:110px;top:440px"><span class="ok">✓</span> Never on two courts</div>
+</section>
+
+<section class="scene" id="s-out">
+  <div class="center"><div>
+    <div class="logo line" id="o1"><div class="ball"><i style="left:38px;top:36px"></i><i style="left:90px;top:36px"></i><i style="left:64px;top:64px"></i><i style="left:38px;top:92px"></i><i style="left:90px;top:92px"></i></div><div class="word">Pickle<b>Live</b></div></div>
+    <div class="tag line" id="o2">Every court. Every category. <b>Point by point.</b></div>
+    <div class="pills line" id="o3"><span>Entries &amp; draws</span><span>Referee app</span><span>Court-by-court TV</span><span>Fan live scores</span></div>
+    <div class="line" id="o4"><span class="cta">Book your demo today</span></div>
+    <div class="url line" id="o5">picklelive-qjlt.onrender.com</div>
+  </div></div>
+</section>
+
+<div id="cap"></div>
+<script src="/sell-open.js"></script>
+</body>
+</html>
