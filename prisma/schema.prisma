@@ -68,6 +68,8 @@ model Tournament {
   /// { pointsWin, pointsDraw, pointsLoss, tiebreakOrder[], restGapMinutes, soundsEnabled, matchDurationMinutes }
   settings          Json          @default("{}")
   defaultTemplateId String?
+  /// TEAM: Team A vs Team B ties made of category matches. OPEN: players/pairs enter categories; each fixture is one match.
+  mode              String        @default("TEAM")
   published         Boolean       @default(true)
   createdAt         DateTime      @default(now())
   updatedAt         DateTime      @updatedAt
@@ -156,6 +158,10 @@ model Team {
   captain        String?
   managerName    String?
   managerContact String?
+  /// OPEN mode: this row is an ENTRY (a player or pair) in exactly one category, with its members.
+  categoryId     String?
+  memberIds      String[]    @default([])
+  seed           Int?
   createdAt      DateTime    @default(now())
   players        Player[]
   groups         GroupTeam[]
@@ -195,6 +201,8 @@ model Stage {
   order        Int          @default(0)
   templateId   String?
   template     TieTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  /// OPEN mode: the category this draw belongs to (each fixture is a single match of this category)
+  categoryId   String?
   /// RR: { qualifiersPerGroup, doubleRoundRobin }  KO: { seedTeamIds[], thirdPlace }
   settings     Json         @default("{}")
   groups       Group[]

@@ -36,8 +36,12 @@ export const DEFAULT_SETTINGS: TournamentSettings = {
   matchDurationMinutes: 30,
 };
 
+export type TournamentMode = "TEAM" | "OPEN";
+
 export interface PublicTournament {
   id: string;
+  /** TEAM = Team A vs Team B ties; OPEN = players/pairs enter categories, each fixture is one match. */
+  mode: TournamentMode;
   slug: string;
   name: string;
   venue: string | null;
@@ -69,6 +73,10 @@ export interface PublicTeam {
   color: string;
   logoUrl: string | null;
   captain: string | null;
+  /** OPEN mode entries: the category entered, the member players, and the seed. */
+  categoryId: string | null;
+  memberIds: string[];
+  seed: number | null;
 }
 
 export interface PublicPlayer {
@@ -96,6 +104,7 @@ export interface PublicStage {
   type: "ROUND_ROBIN" | "KNOCKOUT";
   order: number;
   templateId: string | null;
+  categoryId: string | null;
   settings: { qualifiersPerGroup?: number; seedTeamIds?: string[]; thirdPlace?: boolean; doubleRoundRobin?: boolean };
   groups: PublicGroup[];
 }

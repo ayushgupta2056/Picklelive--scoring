@@ -6,6 +6,7 @@ import { planSchedule } from "@shared/tournament/schedulePlan";
 import { createMatchesForTie } from "./matchService";
 import { buildBundle } from "./bundle";
 import { settingsOf } from "./serialize";
+import { ensureEntryLineups } from "./entryService";
 
 type Tx = Prisma.TransactionClient;
 
@@ -32,8 +33,15 @@ export async function generateStage(stageId: string) {
       if (!stage) throw notFound("Stage not found");
       await assertNoStartedTies(tx, stageId);
       await tx.tie.deleteMany({ where: { stageId } });
-      const templateId = stage.templateId ?? stage.tournament.defaultTemplateId;
-      const slots = await slotsForTemplate(tx, templateId);
+      const open = stage.tournament.mode === "OPEN";
+      if (open && !stage.categoryId) throw new HttpError(400, "Pick the category this draw is for first");
+      // OPEN mode: every fixture is a single match of the stage's category
+      const templateId = open ? null : (stage.templateId ?? stage.tournament.defaultTemplateId);
+      const slots = open ? [{ order: 1, categoryId: stage.categoryId!, weight: 1, isDecider: false }] : await slotsForTemplate(tx, templateId);
+      const finish = async (r: { created: number }) => {
+        if (open) for (const t of await tx.tie.findMany({ where: { stageId }, select: { id: true } })) await ensureEntryLineups(t.id, tx);
+        return r;
+      };
       const duration = settingsOf(stage.tournament).matchDurationMinutes;
       let created = 0;
 
@@ -52,13 +60,13 @@ export async function generateStage(stageId: string) {
             }
           }
         }
-        return { created };
+        return finish({ created });
       }
 
       // KNOCKOUT
       const settings = (stage.settings as { seedTeamIds?: string[]; thirdPlace?: boolean }) ?? {};
       const seeds = settings.seedTeamIds ?? [];
-      if (seeds.length < 2) throw new HttpError(400, "Add at least 2 seeded teams to the knockout stage first");
+      if (seeds.length < 2) throw new HttpError(400, "Add at least 2 seeded teams/entries to the knockout stage first");
       const b = bracket(seeds.length);
       const byKey = new Map<string, string>();
       // create from the final backwards so next-tie links exist
@@ -105,7 +113,7 @@ export async function generateStage(stageId: string) {
           if (sfId) await tx.tie.update({ where: { id: sfId }, data: { loserNextTieId: third.id, loserNextSide: pos === 0 ? "A" : "B" } });
         }
       }
-      return { created };
+      return finish({ created });
     },
     { timeout: 60000 },
   );
@@ -137,6 +145,13 @@ export async function autoSchedule(tournamentId: string, startISO: string, slotM
     orderBy: [{ stage: { order: "asc" } }, { round: "asc" }, { bracketPos: "asc" }, { createdAt: "asc" }],
   });
   const startMs = new Date(startISO).getTime();
+  // In OPEN mode the same player can have entries in several categories, so busy-ness is tracked per PLAYER.
+  const entries = await prisma.team.findMany({ where: { tournamentId }, select: { id: true, memberIds: true } });
+  const who = (teamId: string | null): string[] => {
+    if (!teamId) return [];
+    const e = entries.find((x) => x.id === teamId);
+    return e?.memberIds.length ? e.memberIds : [teamId];
+  };
   const skip = (m: { status: string; scheduledAt: Date | null }) => ["FINISHED", "LIVE", "PAUSED", "WALKOVER", "RETIRED", "NOT_REQUIRED"].includes(m.status) || (onlyUnscheduled && !!m.scheduledAt);
   // Teams stay busy until the end of matches we are NOT moving (already played or already scheduled).
   const busyUntil: Record<string, number> = {};
@@ -144,14 +159,14 @@ export async function autoSchedule(tournamentId: string, startISO: string, slotM
     for (const m of tie.matches) {
       if (!skip(m) || !m.scheduledAt) continue;
       const end = m.scheduledAt.getTime() + m.durationMin * 60000;
-      for (const team of [tie.teamAId, tie.teamBId]) if (team) busyUntil[team] = Math.max(busyUntil[team] ?? 0, end);
+      for (const team of [tie.teamAId, tie.teamBId].flatMap(who)) busyUntil[team] = Math.max(busyUntil[team] ?? 0, end);
     }
   }
   // Knockout ties with TBD teams wait for the ties that feed them (QF → SF → Final), via a shared "feed" key.
   const plan = planSchedule(
     ties.map((tie) => ({
       id: tie.id,
-      teamIds: [tie.teamAId, tie.teamBId].filter(Boolean) as string[],
+      teamIds: [tie.teamAId, tie.teamBId].flatMap(who),
       waitFor: [`feed-${tie.id}`],
       marks: [tie.nextTieId, tie.loserNextTieId].filter(Boolean).map((id) => `feed-${id}`),
       matchIds: tie.matches.filter((m) => !skip(m)).map((m) => m.id),

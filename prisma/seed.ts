@@ -8,6 +8,7 @@ import type { MatchConfig, Side } from "../shared/scoring/types";
 import { generateStage, autoSchedule } from "../server/services/stageService";
 import { appendEvent, recomputeTie } from "../server/services/matchService";
 import { saveLineup } from "../server/services/lineupService";
+import { seedOpen } from "./seedOpen";
 
 const prisma = new PrismaClient();
 const SLUG = "demo-cup";
@@ -183,7 +184,8 @@ async function main() {
 
   const refMatch = await prisma.match.findUniqueOrThrow({ where: { id: inProgress.matches[2].id } });
   console.log(`Seeded tournament "${t.name}" → /t/${SLUG}`);
-  console.log(`Live match id: ${refMatch.id} (get its ref link from Admin → Ties)`);
+  console.log(`Live match id: ${refMatch.id}`);
+  await seedOpen(prisma);
 }
 
 main()

@@ -17,6 +17,7 @@ import { busyConflicts, busyMessage } from "@shared/tie/teamBusy";
 import { createMatchesForTie } from "../services/matchService";
 import { slotsForTemplate } from "../services/stageService";
 import { settingsOf } from "../services/serialize";
+import { playerBusyMessage } from "../services/entryService";
 
 export const refRouter = Router();
 
@@ -47,7 +48,11 @@ export async function buildRefBundle(matchId: string): Promise<RefBundle> {
   });
   if (!m) throw notFound("Match not found");
   const teamIds = [m.tie.teamAId, m.tie.teamBId].filter(Boolean) as string[];
-  const players = await prisma.player.findMany({ where: { teamId: { in: teamIds } } });
+  const memberIds = [m.tie.teamA, m.tie.teamB].flatMap((t) => t?.memberIds ?? []);
+  const players = (await prisma.player.findMany({ where: { OR: [{ teamId: { in: teamIds } }, { id: { in: memberIds } }] } })).map((p) => {
+    const entry = [m.tie.teamA, m.tie.teamB].find((t) => t?.memberIds.includes(p.id));
+    return entry ? { ...p, teamId: entry.id } : p;
+  });
   const lineups = await tieLineups(m.tieId, m.id);
   // one team, one tie at a time: tell the referee up front if either team is still busy in another tie
   let busy: string | null = null;
@@ -57,6 +62,7 @@ export async function buildRefBundle(matchId: string): Promise<RefBundle> {
       include: { matches: { select: { status: true, seq: true } }, teamA: true, teamB: true },
     });
     const c = busyConflicts(others, m.tieId);
+    if (!c.length && m.tournament.mode === "OPEN") busy = await playerBusyMessage(m.id);
     if (c.length) {
       const names = new Map(others.flatMap((o) => [o.teamA, o.teamB]).filter(Boolean).map((t) => [t!.id, t!.name]));
       busy = busyMessage(c, (id) => names.get(id ?? "") ?? "A team");

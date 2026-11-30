@@ -24,6 +24,7 @@ export function settingsOf(t: Pick<Tournament, "settings">): TournamentSettings 
 export function pubTournament(t: Tournament): PublicTournament {
   return {
     id: t.id,
+    mode: t.mode === "OPEN" ? "OPEN" : "TEAM",
     slug: t.slug,
     name: t.name,
     venue: t.venue,
@@ -62,7 +63,7 @@ export function pubCategory(c: Category): PublicCategory {
 }
 
 export function pubTeam(t: Team): PublicTeam {
-  return { id: t.id, name: t.name, code: t.code, color: t.color, logoUrl: mediaUrl(t.logoMediaId), captain: t.captain };
+  return { id: t.id, name: t.name, code: t.code, color: t.color, logoUrl: mediaUrl(t.logoMediaId), captain: t.captain, categoryId: t.categoryId, memberIds: t.memberIds, seed: t.seed };
 }
 
 export function pubPlayer(p: Player, cutoff: Date): PublicPlayer {

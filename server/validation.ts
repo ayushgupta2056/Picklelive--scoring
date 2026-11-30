@@ -74,6 +74,7 @@ export const tournamentSchema = z.object({
   courtNames: z.array(z.string().trim().min(1).max(40)).min(1).max(40).optional(),
   logoMediaId: z.string().nullable().optional(),
   defaultTemplateId: z.string().nullable().optional(),
+  mode: z.enum(["TEAM", "OPEN"]).optional(),
   published: z.boolean().optional(),
   settings: z
     .object({
@@ -164,6 +165,7 @@ export const stageSchema = z.object({
   type: z.enum(["ROUND_ROBIN", "KNOCKOUT"]),
   order: z.number().int().optional(),
   templateId: z.string().nullable().optional(),
+  categoryId: z.string().nullable().optional(),
   settings: z
     .object({ qualifiersPerGroup: z.number().int().min(1).max(16), doubleRoundRobin: z.boolean(), thirdPlace: z.boolean(), seedTeamIds: z.array(z.string()) })
     .partial()
@@ -188,3 +190,11 @@ export const tiePatchSchema = z.object({
 });
 
 export const tieSlotsSchema = z.array(z.object({ matchId: z.string().optional(), categoryId: z.string().min(1), weight: z.number().int().min(1).max(10), isDecider: z.boolean() })).min(1).max(15);
+
+export const entrySchema = z.object({
+  categoryId: z.string().min(1),
+  playerIds: z.array(z.string().min(1)).min(1).max(2),
+  seed: z.number().int().min(1).max(999).nullable().optional(),
+  /** Admin override of an eligibility rule; requires a reason (audited). */
+  overrideReason: z.string().trim().max(300).nullable().optional(),
+});

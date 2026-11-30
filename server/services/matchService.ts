@@ -5,6 +5,7 @@ import { tryAppend, replay } from "@shared/scoring/engine";
 import type { EngineEvent, MatchConfig, MatchState, Side } from "@shared/scoring/types";
 import { computeTie, type TieRules } from "@shared/tie/tieEngine";
 import { busyConflicts, busyMessage } from "@shared/tie/teamBusy";
+import { ensureEntryLineups, playerBusyMessage } from "./entryService";
 import { emitInvalidate, emitMatch, emitTie } from "../realtime";
 import { matchSummary, resolveConfig, tieSummary } from "./serialize";
 import { freshRefToken } from "../tokens";
@@ -86,6 +87,9 @@ export async function appendEvent(matchId: string, ev: IncomingEvent, actor: str
           const teams = await tx.team.findMany({ where: { id: { in: busy.flatMap((b) => [b.tie.teamAId, b.tie.teamBId]).filter(Boolean) as string[] } } });
           throw new HttpError(409, busyMessage(busy, (id) => teams.find((t) => t.id === id)?.name ?? "A team"), { busyTieIds: busy.map((b) => b.tie.id) });
         }
+        // A player can't be on two courts at once (open mode: one player may have entries in several categories)
+        const playerBusy = await playerBusyMessage(matchId, tx);
+        if (playerBusy) throw new HttpError(409, playerBusy);
         const la = match.lineups.find((l) => l.teamId === tie.teamAId);
         const lb = match.lineups.find((l) => l.teamId === tie.teamBId);
         const need = config.format === "DOUBLES" ? 2 : 1;
@@ -196,6 +200,7 @@ export async function recomputeTie(tieId: string, opts: { silent?: boolean } = {
     const field = side === "A" ? "teamAId" : "teamBId";
     if (target[field] === teamId) return;
     await prisma.tie.update({ where: { id: targetId }, data: { [field]: teamId } });
+    await ensureEntryLineups(targetId);
     touched.push(targetId);
   };
   if (decided || prevWinner) {

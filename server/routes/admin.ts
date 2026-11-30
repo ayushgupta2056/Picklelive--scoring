@@ -1,3 +1,4 @@
+import { checkEntry, createEntry, entryName, importEntries } from "../services/entryService";
 import { Router } from "express";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
@@ -11,6 +12,7 @@ import {
   matchPatchSchema,
   playerSchema,
   stageSchema,
+  entrySchema,
   teamSchema,
   templateSchema,
   tieSlotsSchema,
@@ -63,7 +65,7 @@ const changed = (tid: string, reason: string) => emitInvalidate(tid, reason);
 
 adminRouter.get("/tournaments", ah(async (_req, res) => {
   const list = await prisma.tournament.findMany({ orderBy: { createdAt: "desc" }, include: { _count: { select: { teams: true, ties: true } } } });
-  res.json(list.map((t) => ({ id: t.id, name: t.name, slug: t.slug, venue: t.venue, startDate: isoDate(t.startDate), teams: t._count.teams, ties: t._count.ties })));
+  res.json(list.map((t) => ({ id: t.id, mode: t.mode, name: t.name, slug: t.slug, venue: t.venue, startDate: isoDate(t.startDate), teams: t._count.teams, ties: t._count.ties })));
 }));
 
 adminRouter.post("/tournaments", ah(async (req, res) => {
@@ -284,6 +286,54 @@ adminRouter.delete("/teams/:id", ah(async (req, res) => {
   await prisma.team.delete({ where: { id } });
   changed(tid, "teams");
   res.json({ ok: true });
+}));
+
+// ---------------- open-mode entries (a player or pair in one category) ----------------
+
+adminRouter.post("/tournaments/:tid/entries/check", ah(async (req, res) => {
+  const b = entrySchema.parse(req.body);
+  const r = await checkEntry(p(req.params.tid), b.categoryId, b.playerIds);
+  res.json({ errors: r.errors });
+}));
+
+adminRouter.post("/tournaments/:tid/entries", ah(async (req, res) => {
+  const tid = p(req.params.tid);
+  const b = entrySchema.parse(req.body);
+  const e = await createEntry(tid, b);
+  await audit(actor(res), "entry.create", "Team", e.id, { name: e.name, categoryId: e.categoryId, overrideReason: b.overrideReason ?? null }, tid);
+  changed(tid, "teams");
+  res.status(201).json(e);
+}));
+
+adminRouter.patch("/entries/:id", ah(async (req, res) => {
+  const id = p(req.params.id);
+  const cur = await prisma.team.findUniqueOrThrow({ where: { id } });
+  const b = entrySchema.partial().parse(req.body);
+  const data: Prisma.TeamUpdateInput = {};
+  if (b.seed !== undefined) data.seed = b.seed;
+  if (b.playerIds) {
+    const inTies = await prisma.tie.count({ where: { OR: [{ teamAId: id }, { teamBId: id }] } });
+    if (inTies) throw new HttpError(409, "This entry is already in the draw; remove it from the draw before changing players");
+    const chk = await checkEntry(cur.tournamentId, cur.categoryId!, b.playerIds, id);
+    if (chk.errors.some((e) => e.includes("already entered"))) throw new HttpError(409, chk.errors.join("; "));
+    if (chk.errors.length && !b.overrideReason?.trim()) throw new HttpError(422, "Entry not eligible", { errors: chk.errors });
+    data.memberIds = b.playerIds;
+    data.name = entryName(chk.players);
+  }
+  const e = await prisma.team.update({ where: { id }, data });
+  changed(cur.tournamentId, "teams");
+  res.json(e);
+}));
+
+adminRouter.post("/tournaments/:tid/entries/import", ah(async (req, res) => {
+  const tid = p(req.params.tid);
+  const { csv, dryRun } = z.object({ csv: z.string().max(2_000_000), dryRun: z.boolean().default(true) }).parse(req.body);
+  const r = await importEntries(tid, csv, dryRun);
+  if (!dryRun) {
+    await audit(actor(res), "entry.import", "Tournament", tid, { created: r.created }, tid);
+    changed(tid, "teams");
+  }
+  res.json(r);
 }));
 
 adminRouter.post("/tournaments/:tid/players", ah(async (req, res) => {
@@ -576,7 +626,7 @@ adminRouter.post("/matches/:id/action", ah(async (req, res) => {
     const events = await prisma.scoreEvent.findMany({ where: { matchId: id }, orderBy: { seq: "asc" } });
     await prisma.$transaction([
       prisma.scoreEvent.deleteMany({ where: { matchId: id } }),
-      prisma.matchLineup.updateMany({ where: { matchId: id }, data: { locked: false } }),
+      prisma.matchLineup.updateMany({ where: { matchId: id, submittedBy: { not: "entry" } }, data: { locked: false } }),
       prisma.match.update({
         where: { id },
         data: { seq: 0, cachedState: Prisma.DbNull, status: m.lineups.some((l) => l.submittedAt) ? "LINEUP" : "SCHEDULED", winner: null, gamesA: 0, gamesB: 0, startedAt: null, finishedAt: null, refSubmitted: false },

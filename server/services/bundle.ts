@@ -98,6 +98,7 @@ export async function buildBundle(tournamentId: string, opts: { revealAll?: bool
     type: s.type,
     order: s.order,
     templateId: s.templateId,
+    categoryId: s.categoryId,
     settings: (s.settings as PublicStage["settings"]) ?? {},
     groups: s.groups.map((g) => ({ id: g.id, name: g.name, order: g.order, teamIds: [...g.teams].sort((a, b) => a.seed - b.seed).map((x) => x.teamId) })),
   }));

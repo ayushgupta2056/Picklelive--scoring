@@ -10,7 +10,7 @@ import { emitMatch } from "../realtime";
 async function loadTie(tieId: string) {
   const tie = await prisma.tie.findUnique({
     where: { id: tieId },
-    include: { matches: { include: { lineups: true, category: true } }, template: true, tournament: true },
+    include: { matches: { include: { lineups: true, category: true } }, template: true, tournament: true, teamA: true, teamB: true },
   });
   if (!tie) throw notFound("Tie not found");
   return tie;
@@ -29,7 +29,13 @@ const toElig = (p: { id: string; name: string; gender: "MALE" | "FEMALE"; dob: D
 export async function tieLineups(tieId: string, onlyMatchId?: string): Promise<TieLineups> {
   const tie = await loadTie(tieId);
   const teamIds = [tie.teamAId, tie.teamBId].filter(Boolean) as string[];
-  const players = await prisma.player.findMany({ where: { teamId: { in: teamIds } }, orderBy: { name: "asc" } });
+  // OPEN mode entries list their members directly (players there have no team)
+  const members = new Map<string, string[]>([tie.teamA, tie.teamB].filter(Boolean).map((t) => [t!.id, t!.memberIds]));
+  const memberIds = [...members.values()].flat();
+  const players = (await prisma.player.findMany({ where: { OR: [{ teamId: { in: teamIds } }, { id: { in: memberIds } }] }, orderBy: { name: "asc" } })).map((p) => {
+    const entry = [...members.entries()].find(([, ids]) => ids.includes(p.id));
+    return entry ? { ...p, teamId: entry[0] } : p;
+  });
   const cutoff = isoDate(tie.tournament.ageCutoffDate)!;
   const usageLimit = tie.template?.usageLimit ?? 2;
   const allowPairRepeat = tie.template?.allowPairRepeat ?? false;
